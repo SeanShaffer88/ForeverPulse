@@ -22,8 +22,9 @@ local lastManaSpendAt
 local lastMetricAt
 local lastWandHitAt
 local lastCastSpell
-local unmatchedManaLoss = 0
-local unmatchedManaLossAt
+local unmatchedLosses = {}
+local FinishSession
+local initialized = false
 
 local function PlayerIsSolo()
     return not IsInGroup()
@@ -71,27 +72,37 @@ local function UpdateTimeMetrics(now)
     lastMetricAt = now
 end
 
-local function RecordUnmatchedManaLoss(amount, now)
-    if amount <= 0 or not currentSession then
-        return
+local function FlushLoss(loss)
+    if loss.remaining > 0 then
+        currentSession.manaSpent = currentSession.manaSpent + loss.remaining
+        loss.remaining = 0
     end
-    unmatchedManaLoss = unmatchedManaLoss + amount
-    unmatchedManaLossAt = now
+end
+
+local function StopGroupedSession()
+    if not PlayerIsSolo() then
+        if currentSession then FinishSession() end
+        return true
+    end
+    return false
+end
+
+local function RecordUnmatchedManaLoss(amount, now)
+    if amount <= 0 or not currentSession then return end
+    -- Preserve the observed spend timestamp; deferred reconciliation must not move it.
+    UpdateTimeMetrics(now)
+    lastManaSpendAt = now
+    local loss = { remaining = amount, at = now }
+    unmatchedLosses[#unmatchedLosses + 1] = loss
     local session = currentSession
     if C_Timer and C_Timer.After then
         C_Timer.After(0.4, function()
-            if currentSession == session and unmatchedManaLossAt == now then
-                local pending = unmatchedManaLoss
-                unmatchedManaLoss = 0
-                unmatchedManaLossAt = nil
-                UpdateTimeMetrics(GetTime())
-                currentSession.manaSpent = currentSession.manaSpent + pending
-                if lastCastSpell then
-                    lastCastSpell.actualSpent = (lastCastSpell.actualSpent or 0) + pending
-                end
-                lastManaSpendAt = now
-                if NS.RefreshUI then NS.RefreshUI() end
+            if currentSession ~= session or StopGroupedSession() then return end
+            FlushLoss(loss)
+            for i = #unmatchedLosses, 1, -1 do
+                if unmatchedLosses[i] == loss then table.remove(unmatchedLosses, i) end
             end
+            if NS.RefreshUI then NS.RefreshUI() end
         end)
     end
 end
@@ -120,8 +131,7 @@ local function StartSession()
     lastManaSpendAt = nil
     lastWandHitAt = nil
     lastCastSpell = nil
-    unmatchedManaLoss = 0
-    unmatchedManaLossAt = nil
+    unmatchedLosses = {}
     lastMetricAt = now
     lastPower = PlayerMana()
     NS.currentSession = currentSession
@@ -130,21 +140,14 @@ local function StartSession()
     end
 end
 
-local function FinishSession()
+FinishSession = function()
     if not currentSession then
         return
     end
     local now = GetTime()
     UpdateTimeMetrics(now)
-    if unmatchedManaLoss > 0 then
-        currentSession.manaSpent = currentSession.manaSpent + unmatchedManaLoss
-        if lastCastSpell then
-            lastCastSpell.actualSpent = (lastCastSpell.actualSpent or 0) + unmatchedManaLoss
-        end
-        lastManaSpendAt = unmatchedManaLossAt or now
-        unmatchedManaLoss = 0
-        unmatchedManaLossAt = nil
-    end
+    for _, loss in ipairs(unmatchedLosses) do FlushLoss(loss) end
+    unmatchedLosses = {}
     currentSession.duration = math.max(1, now - currentSession.startedAt)
     currentSession.finishedUnix = time()
     table.insert(ForeverPulseDB.sessions, 1, currentSession)
@@ -200,29 +203,38 @@ local function RecordSpellCast(spellID, spellName)
     spell.casts = spell.casts + 1
     lastCastSpell = spell
     local cost = GetManaCost(spellID)
-    if unmatchedManaLossAt and now - unmatchedManaLossAt <= 0.4 then
-        local extra = math.max(0, unmatchedManaLoss - cost)
-        unmatchedManaLoss = 0
-        unmatchedManaLossAt = nil
-        if extra > 0 then
-            spell.actualSpent = spell.actualSpent + extra
-            currentSession.manaSpent = currentSession.manaSpent + extra
+    local unobserved = cost
+    local matched = false
+    for i = #unmatchedLosses, 1, -1 do
+        if unmatchedLosses[i].at + 0.4 < now then
+            FlushLoss(unmatchedLosses[i])
+            table.remove(unmatchedLosses, i)
         end
+    end
+    for _, loss in ipairs(unmatchedLosses) do
+        local consumed = math.min(unobserved, loss.remaining)
+        loss.remaining = loss.remaining - consumed
+        unobserved = unobserved - consumed
+        if consumed > 0 then matched = true end
+        if unobserved <= 0 then break end
     end
     if cost > 0 then
         spell.baseCost = cost
         spell.actualSpent = spell.actualSpent + cost
         currentSession.manaSpent = currentSession.manaSpent + cost
-        lastManaSpendAt = now
+        -- A preceding partial match anchors the cast to its observed loss timestamp.
+        if not matched then lastManaSpendAt = now end
         for i = #pendingCosts, 1, -1 do
             if pendingCosts[i].expires < now then
                 table.remove(pendingCosts, i)
             end
         end
-        pendingCosts[#pendingCosts + 1] = {
-            remaining = cost,
-            expires = now + 2,
-        }
+        if unobserved > 0 then
+            pendingCosts[#pendingCosts + 1] = {
+                remaining = unobserved,
+                expires = now + 2,
+            }
+        end
     end
 end
 
@@ -254,6 +266,7 @@ local function AccountManaChange(delta)
 end
 
 local function HandlePowerUpdate(unit, powerType)
+    if StopGroupedSession() then return end
     if unit ~= "player" or (powerType and powerType ~= "MANA") then
         return
     end
@@ -268,6 +281,7 @@ local function HandlePowerUpdate(unit, powerType)
 end
 
 local function HandleSpellcast(unit, _, spellID)
+    if StopGroupedSession() then return end
     if unit ~= "player" or not currentSession then
         return
     end
@@ -300,8 +314,7 @@ function NS.ResetCurrentSession()
     currentSession = nil
     NS.currentSession = nil
     pendingCosts = {}
-    unmatchedManaLoss = 0
-    unmatchedManaLossAt = nil
+    unmatchedLosses = {}
     lastPower = PlayerMana()
     lastManaSpendAt = nil
     lastWandHitAt = nil
@@ -359,6 +372,7 @@ local function Initialize()
     if type(ForeverPulseDB.sessions) ~= "table" then
         ForeverPulseDB.sessions = {}
     end
+    initialized = true
     NS.InitUI()
     lastPower = PlayerMana()
     if UnitAffectingCombat("player") then
@@ -371,13 +385,19 @@ eventFrame:RegisterEvent("PLAYER_REGEN_DISABLED")
 eventFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
 eventFrame:RegisterEvent("UNIT_POWER_UPDATE")
 eventFrame:RegisterEvent("UNIT_SPELLCAST_SUCCEEDED")
+eventFrame:RegisterEvent("GROUP_ROSTER_UPDATE")
 eventFrame:SetScript("OnEvent", function(_, event, ...)
+    if event ~= "PLAYER_LOGIN" and not initialized then return end
     if event == "PLAYER_LOGIN" then
         Initialize()
     elseif event == "PLAYER_REGEN_DISABLED" then
         StartSession()
     elseif event == "PLAYER_REGEN_ENABLED" then
         FinishSession()
+    elseif event == "GROUP_ROSTER_UPDATE" then
+        if not StopGroupedSession() and not currentSession and UnitAffectingCombat("player") then
+            StartSession()
+        end
     elseif event == "UNIT_POWER_UPDATE" then
         HandlePowerUpdate(...)
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" then

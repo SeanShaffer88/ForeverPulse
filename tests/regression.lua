@@ -1,0 +1,182 @@
+-- Audit-only semantic harness. Runs unchanged Core/Data with mocked APIs.
+-- Fengari Lua 5.3 is not a target-client compatibility qualification.
+local root = arg[1] or 'C:/Users/Sean Shaffer/Repo/ForeverPulse/ForeverPulse'
+local function fresh()
+  local t, mana, grouped, combat = 0, 1000, false, true
+  local timers, registered, handler = {}, {}, nil
+  local NS = {InitUI=function() end, RefreshUI=function() end, ShowUI=function() end}
+  local frame = {}
+  function frame:RegisterEvent(name) registered[name]=true end
+  function frame:SetScript(name, callback) if name=='OnEvent' then handler=callback end end
+  local env = setmetatable({
+    CreateFrame=function() return frame end,
+    GetTime=function() return t end,
+    time=function() return 100000+math.floor(t) end,
+    IsInGroup=function() return grouped end,
+    UnitPower=function() return mana end,
+    UnitName=function() return 'Audit Target' end,
+    GetRealZoneText=function() return 'Audit Zone' end,
+    GetZoneText=function() return 'Audit Zone' end,
+    UnitAffectingCombat=function() return combat end,
+    Enum={PowerType={Mana=0}},
+    C_Spell={GetSpellPowerCost=function() return {{type=0,cost=100}} end,
+      GetSpellName=function() return 'Audit Spell' end},
+    C_Timer={After=function(delay,callback) timers[#timers+1]={at=t+delay,callback=callback} end},
+    SlashCmdList={},
+  },{__index=_G})
+  assert(loadfile(root..'/Data.lua','t',env))('ForeverPulse',NS)
+  assert(loadfile(root..'/Core.lua','t',env))('ForeverPulse',NS)
+  local x={}
+  function x:event(name,...) if registered[name] then handler(frame,name,...) end end
+  function x:at(now) t=now end
+  function x:power(value) mana=value; self:event('UNIT_POWER_UPDATE','player','MANA') end
+  function x:cast() self:event('UNIT_SPELLCAST_SUCCEEDED','player','audit-cast',123) end
+  function x:join() grouped=true; self:event('GROUP_ROSTER_UPDATE') end
+  function x:leave() grouped=false; self:event('GROUP_ROSTER_UPDATE') end
+  function x:session() return NS.currentSession end
+  function x:clear() NS.ResetCurrentSession() end
+  function x:start() self:event('PLAYER_REGEN_DISABLED') end
+  function x:history() return env.ForeverPulseDB.sessions end
+  function x:flush(now)
+    table.sort(timers,function(a,b) return a.at<b.at end)
+    while timers[1] and timers[1].at<=now do
+      local timer=table.remove(timers,1); t=timer.at; timer.callback()
+    end
+    t=now
+  end
+  function x:finish(now) t=now; combat=false; self:event('PLAYER_REGEN_ENABLED'); return env.ForeverPulseDB.sessions[1] end
+  x:event('PLAYER_LOGIN'); x:event('PLAYER_REGEN_DISABLED')
+  return x
+end
+local checks=0
+local function equal(actual, expected, name)
+    assert(type(actual)==type(expected) and (type(actual)=='number' and math.abs(actual-expected)<1e-6 or actual==expected),
+        name..': expected '..tostring(expected)..', got '..tostring(actual))
+    checks=checks+1; print('PASS '..name)
+end
+local x=fresh(); x:at(1); x:cast(); x:at(1.1); x:power(900); x:at(1.2); x:power(850)
+equal(x:finish(2).manaSpent,150,'normal cast-before-power control')
+x=fresh(); x:at(1); x:power(900); x:at(1.1); x:cast(); x:at(1.2); x:power(850)
+equal(x:finish(2).manaSpent,150,'power-before-cast retains later drain')
+x=fresh(); x:at(1); x:power(960); x:flush(1.4)
+equal(x:finish(6).fsrSeconds,5,'delayed loss preserves FSR time')
+x=fresh(); x:at(1); x:power(960)
+equal(x:finish(1.2).fsrSeconds,0.2,'finish before timer retains FSR')
+x=fresh(); x:at(1); x:power(980); x:at(1.2); x:power(950); x:flush(1.4)
+equal(x:session().manaSpent,20,'first loss deadline independent')
+x:flush(1.6);equal(x:session().manaSpent,50,'second loss deadline independent')
+equal(x:finish(6.2).fsrSeconds,5.2,'repeated raw losses extend observed FSR')
+x=fresh(); x:at(1); x:power(980); x:power(950); x:flush(1.4)
+equal(x:finish(2).manaSpent,50,'same timestamp losses counted once')
+x=fresh(); x:at(1); x:power(960); x:at(1.1); x:cast(); x:at(1.3); x:power(900)
+local s=x:finish(6);equal(s.manaSpent,100,'partial preceding match residual credit');equal(s.fsrSeconds,5,'partial match anchors observed timestamp')
+x=fresh(); x:at(1); x:power(960); x:clear(); x:start(); x:flush(1.4)
+equal(x:session().manaSpent,0,'stale timer cannot alter replacement session')
+x=fresh(); x:at(0.5); x:power(960); x:at(1); x:join(); x:at(2); x:cast(); x:power(800)
+equal(x:history()[1].manaSpent,40,'join saves only solo prefix');equal(x:session(),nil,'group events do not restart session')
+x:at(3);x:leave();equal(x:session().startedAt,3,'leave group in combat starts fresh baseline');x:at(4);x:cast();x:power(700)
+equal(x:finish(5).manaSpent,100,'postgroup baseline excludes grouped mana changes')
+x=fresh();x:at(1);x:join();x:finish(2);x:leave();equal(x:session(),nil,'leave after regen-enabled never restarts')
+
+-- Frame mocks exercise actual UI code, not a parallel pagination implementation.
+local objects={}
+local methods={}
+local noop=function() end
+local function object(kind,parent,name)
+    local o={kind=kind,parent=parent,children={},regions={},scripts={},points={},shown=true,fontHeight=12,name=name}
+    setmetatable(o,{__index=function(_,key) return methods[key] or (key:match('^%u') and noop or nil) end})
+    objects[#objects+1]=o
+    if parent then table.insert((kind=='FontString' or kind=='Texture') and parent.regions or parent.children,o) end
+    return o
+end
+function methods:GetObjectType() return self.kind end
+function methods:SetScript(k,f) self.scripts[k]=f end
+function methods:HookScript(k,f) local old=self.scripts[k];self.scripts[k]=function(...) if old then old(...) end;f(...) end end
+function methods:SetSize(w,h) self.width=w;self.height=h end
+function methods:SetWidth(w) self.width=w end
+function methods:SetHeight(h) self.height=h end
+function methods:SetPoint(point,a,b,c,d)
+    local ref,rp,x,y
+    if type(a)=='number' or a==nil then ref=self.parent;rp=point;x=a or 0;y=b or 0
+    elseif type(a)=='table' then ref=a;rp=b;x=c or 0;y=d or 0
+    else ref=self.parent;rp=a;x=b or 0;y=c or 0 end
+    self.points[point]={ref=ref,rp=rp,x=x,y=y}
+end
+function methods:ClearAllPoints() self.points={} end
+function methods:GetWidth()
+    if self.width then return self.width end
+    local l=self.points.TOPLEFT or self.points.LEFT;local r=self.points.TOPRIGHT or self.points.RIGHT or self.points.BOTTOMRIGHT
+    if l and r and l.ref==r.ref then return l.ref:GetWidth()+r.x-l.x end
+    return self.parent and self.parent:GetWidth() or 800
+end
+function methods:GetHeight()
+    if self.height then return self.height end
+    local top=self.points.TOPLEFT or self.points.TOPRIGHT;local bottom=self.points.BOTTOMRIGHT or self.points.BOTTOMLEFT
+    if top and bottom and top.ref==bottom.ref then return top.ref:GetHeight()+top.y-bottom.y end
+    return self.parent and self.parent:GetHeight() or 600
+end
+function methods:CreateFontString() return object('FontString',self) end
+function methods:CreateTexture() return object('Texture',self) end
+function methods:GetRegions() return table.unpack(self.regions) end
+function methods:GetChildren() return table.unpack(self.children) end
+function methods:GetFont() return 'audit-font',self.fontHeight,'' end
+function methods:SetFont(_,height) self.fontHeight=height end
+function methods:SetFontObject() self.fontHeight=12 end
+function methods:SetText(v) self.text=tostring(v) end
+function methods:GetText() return self.text or '' end
+function methods:SetEnabled(v) self.enabled=v end
+function methods:SetResizable(v) self.resizable=v end
+function methods:SetResizeBounds(a,b,c,d) self.bounds={a,b,c,d} end
+function methods:SetClampedToScreen(v) self.clamped=v end
+function methods:SetValue(v) self.value=v;if self.scripts.OnValueChanged then self.scripts.OnValueChanged(self,v) end end
+function methods:GetThumbTexture() if not self.thumb then self.thumb=object('Texture',self) end;return self.thumb end
+function methods:GetFrameLevel() return 1 end
+function methods:IsShown() return self.shown end
+function methods:Show() self.shown=true end
+function methods:Hide() self.shown=false;if self.scripts.OnHide then self.scripts.OnHide(self) end end
+function methods:StartSizing() assert(self.resizable);self.sizing=true end
+function methods:StopMovingOrSizing() self.sizing=false end
+local uiParent=object('Frame');uiParent:SetSize(1000,700)
+local named={}
+local env=setmetatable({unpack=table.unpack,UIParent=uiParent,UISpecialFrames={},
+    ForeverPulseDB={width=99999,height='bad',exportWidth=-1,exportHeight=99999,point='CENTER',relativePoint='CENTER',xOfs=0,yOfs=0,fontSize=18,sessions={},autoShowAfterCombat=true},
+    CreateFrame=function(kind,name,parent) local o=object(kind,parent,name);if name then named[name]=o end;return o end,
+    GetTime=function() return 0 end},{__index=_G})
+local NS={GetTrackerStatus=function() return 'READY',{1,1,1} end}
+assert(loadfile(root..'/Data.lua','t',env))('ForeverPulse',NS)
+local current
+NS.GetActiveOrLatestSession=function() return current,false end
+assert(loadfile(root..'/UI.lua','t',env))('ForeverPulse',NS)
+NS.InitUI()
+local main=named.ForeverPulseMainFrame
+equal(main.resizable,true,'tracker explicitly resizable');equal(main.clamped,true,'tracker screen clamping')
+equal(main:GetWidth(),960,'oversized restored width clamped');equal(main:GetHeight(),390,'invalid restored height defaults')
+main:SetSize(560,390);main.Layout()
+equal(main.visibleRows>=1,true,'minimum window/font18 retains visible row')
+equal(main.btnSpellPrev.enabled,false,'empty pager previous disabled');equal(main.btnSpellNext.enabled,false,'empty pager next disabled')
+current={duration=10,spells={}}
+for i=1,47 do current.spells[tostring(i)]={label=string.format('Spell %02d',i),casts=48-i,actualSpent=i} end
+env.ForeverPulseDB.sessions[1]=current
+NS.RefreshUI()
+local seen={}
+repeat
+    for _,row in ipairs(main.rows) do if row:IsShown() then seen[row.spell:GetText()]=true end end
+    if not main.btnSpellNext.enabled then break end
+    main.btnSpellNext.scripts.OnClick()
+until false
+local count=0;for _ in pairs(seen) do count=count+1 end
+equal(count,47,'pager reaches all spells beyond twenty');equal(main.btnSpellNext.enabled,false,'last page next disabled')
+main.fontSlider:SetValue(10);equal(main.spellRange:GetText():match('Spells 1%-')~=nil,true,'font change resets spell page')
+NS.ShowExportModal()
+local export=named.ForeverPulseExportFrame
+equal(export.resizable,true,'export explicitly resizable');equal(export:GetWidth(),440,'undersized export restored width bounded');equal(export:GetHeight(),660,'export restored height viewport bounded')
+main.fontSlider:SetValue(18);equal(export.editBox.fontHeight,18,'export body scales to font18')
+main.fontSlider:SetValue(10);main.fontSlider:SetValue(18);equal(export.editBox.fontHeight,18,'font scale never compounds')
+for _,grip in ipairs(main.children) do
+    if grip.scripts.OnMouseDown and grip.scripts.OnMouseUp then
+        grip.scripts.OnMouseDown(grip,'RightButton');equal(main.sizing==true,false,'resize ignores right button')
+        grip.scripts.OnMouseDown(grip,'LeftButton');equal(main.sizing,true,'left button begins resize')
+        main:Hide();equal(main.sizing,false,'hide ends resize')
+    end
+end
+print(string.format('PASS %d assertions; Lua 5.3 semantic/frame mocks only, no live-client qualification.',checks))

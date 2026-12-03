@@ -1,5 +1,13 @@
 # ForeverPulse Changelog
 
+## Unreleased
+
+- Reconcile mana once regardless of power/cast event order; preserve observed five-second-rule timestamps.
+- Stop at group join, retain the solo portion, and resume a fresh session when leaving a group in combat.
+- Page through every tracked spell; keep session controls separate and export text responsive to the Font slider.
+- Enable bounded resizing, clamp restored sizes to the viewport, and end resizing when hidden.
+- Add repeatable offline regression checks and CI; these do not certify live client behavior.
+
 ## 1.1.0
 
 - Resize the tracker and export windows from their bottom-right corners.

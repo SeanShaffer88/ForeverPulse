@@ -2,7 +2,7 @@
 
 ## Session tracking
 
-- Records solo combat only. Nothing is recorded in a party or raid.
+- Records solo combat only. Joining a party or raid saves the solo portion immediately. Leaving a group while still in combat starts a fresh solo session.
 - Saves up to 100 sessions. The oldest session is dropped when the limit is reached.
 - Each session stores the target, zone, start time, and length of the fight.
 - The last session opens on its own when combat ends.
@@ -15,7 +15,7 @@
 
 ## Spell tracking
 
-- Every spell cast in the session, with a cast count.
+- Every spell cast in the session, with a cast count. Separate spell paging reaches the complete list.
 - The base mana cost and the actual mana spent for each spell, using the game's spell-cost API when available.
 
 ## Windows

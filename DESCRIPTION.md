@@ -11,3 +11,7 @@ Open it with /fp or /foreverpulse. Use /fp clear to wipe saved sessions.
 WoW Forever does not let addons read combat-log events, so damage per spell, output-per-mana, and wand uptime are shown as unavailable — never guessed.
 
 For WoW Forever, interface 16001.
+
+## Pending corrections
+
+The Unreleased fixes save the solo prefix when joining a party or raid and restart with a fresh mana baseline after leaving during combat. The tracker gains separate spell paging, and the export body follows the Font slider. Offline semantic mocks do not establish live-client compatibility.

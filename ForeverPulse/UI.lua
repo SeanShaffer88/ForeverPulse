@@ -6,9 +6,19 @@ local selectedIndex = 1
 local exportMode = "plain"
 local fontSize = 12
 local baseFonts = {}
+local spellPage = 1
+local displayedSession
 
 local function ApplyFontScale(frame, scale)
     if not frame then return end
+    if frame.GetObjectType and frame:GetObjectType() == "EditBox" then
+        local path, height, flags = frame:GetFont()
+        if path and height then
+            baseFonts[frame] = baseFonts[frame] or { path = path, height = height, flags = flags }
+            local base = baseFonts[frame]
+            frame:SetFont(base.path, base.height * scale, base.flags)
+        end
+    end
     if frame.GetRegions then
         for _, region in ipairs({ frame:GetRegions() }) do
             if region.GetObjectType and region:GetObjectType() == "FontString" then
@@ -37,6 +47,17 @@ local function EnableResize(frame, minWidth, minHeight, widthKey, heightKey, onR
     local maxWidth = math.max(minWidth, UIParent:GetWidth() - 40)
     local maxHeight = math.max(minHeight, UIParent:GetHeight() - 40)
     local isResizing = false
+    frame:SetResizable(true)
+    frame:SetResizeBounds(minWidth, minHeight, maxWidth, maxHeight)
+    frame:SetClampedToScreen(true)
+    local function ValidSize(value, fallback, minimum, maximum)
+        value = tonumber(value)
+        if not value or value ~= value or value == math.huge or value == -math.huge then value = fallback end
+        return math.max(minimum, math.min(value, maximum))
+    end
+    frame:SetSize(ValidSize(ForeverPulseDB[widthKey], minWidth, minWidth, maxWidth),
+        ValidSize(ForeverPulseDB[heightKey], minHeight, minHeight, maxHeight))
+    PersistSize(frame, widthKey, heightKey)
 
     local grip = CreateFrame("Button", nil, frame)
     grip:SetSize(18, 18)
@@ -49,16 +70,22 @@ local function EnableResize(frame, minWidth, minHeight, widthKey, heightKey, onR
         line:SetSize(i * 3, 1)
         line:SetPoint("BOTTOMRIGHT", -2, 3 + (i - 1) * 4)
     end
-    grip:SetScript("OnMouseDown", function()
+    grip:SetScript("OnMouseDown", function(_, button)
+        if button ~= "LeftButton" then return end
         isResizing = true
         frame:StartSizing("BOTTOMRIGHT", true)
     end)
-    grip:SetScript("OnMouseUp", function()
+    local function StopResize()
+        if not isResizing then return end
         isResizing = false
         frame:StopMovingOrSizing()
         PersistSize(frame, widthKey, heightKey)
         if onResize then onResize() end
+    end
+    grip:SetScript("OnMouseUp", function(_, button)
+        if button == "LeftButton" then StopResize() end
     end)
+    frame:HookScript("OnHide", StopResize)
 
     frame:SetScript("OnSizeChanged", function(self, width, height)
         if isResizing then
@@ -155,7 +182,6 @@ end
 local function BuildExportModal()
     local updateExportLayout
     exportFrame = CreateFrame("Frame", "ForeverPulseExportFrame", UIParent, "BackdropTemplate")
-    exportFrame:SetSize(ForeverPulseDB.exportWidth or 600, ForeverPulseDB.exportHeight or 420)
     exportFrame:SetPoint("CENTER")
     exportFrame:SetFrameStrata("DIALOG")
     exportFrame:EnableMouse(true)
@@ -273,7 +299,6 @@ end
 
 function NS.InitUI()
     mainFrame = CreateFrame("Frame", "ForeverPulseMainFrame", UIParent, "BackdropTemplate")
-    mainFrame:SetSize(ForeverPulseDB.width or 580, ForeverPulseDB.height or 460)
     mainFrame:SetPoint(ForeverPulseDB.point, UIParent, ForeverPulseDB.relativePoint, ForeverPulseDB.xOfs, ForeverPulseDB.yOfs)
     mainFrame:SetFrameStrata("MEDIUM")
     mainFrame:EnableMouse(true)
@@ -440,8 +465,28 @@ function NS.InitUI()
     mainFrame.listFrame = listFrame
     mainFrame.tableHeader = tblHeader
 
+    local btnSpellPrev = CreateStyledButton(mainFrame, "< Spells", 92, 26, false)
+    btnSpellPrev:SetPoint("BOTTOMLEFT", 10, 46)
+    btnSpellPrev:SetScript("OnClick", function()
+        spellPage = math.max(1, spellPage - 1)
+        NS.RefreshUI()
+    end)
+    local btnSpellNext = CreateStyledButton(mainFrame, "Spells >", 92, 26, false)
+    btnSpellNext:SetPoint("BOTTOMRIGHT", -10, 46)
+    btnSpellNext:SetScript("OnClick", function()
+        spellPage = spellPage + 1
+        NS.RefreshUI()
+    end)
+    local spellRange = mainFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    spellRange:SetPoint("LEFT", btnSpellPrev, "RIGHT", 8, 0)
+    spellRange:SetPoint("RIGHT", btnSpellNext, "LEFT", -8, 0)
+    spellRange:SetJustifyH("CENTER")
+    mainFrame.btnSpellPrev = btnSpellPrev
+    mainFrame.btnSpellNext = btnSpellNext
+    mainFrame.spellRange = spellRange
+
     -- Footer Bar
-    local btnPrev = CreateStyledButton(mainFrame, "Prev", 56, 24, false)
+    local btnPrev = CreateStyledButton(mainFrame, "Prev", 44, 26, false)
     btnPrev:SetPoint("BOTTOMLEFT", 10, 10)
     btnPrev:SetScript("OnClick", function()
         if ForeverPulseDB.sessions and selectedIndex < #ForeverPulseDB.sessions then
@@ -450,7 +495,7 @@ function NS.InitUI()
         end
     end)
 
-    local btnNext = CreateStyledButton(mainFrame, "Next", 56, 24, false)
+    local btnNext = CreateStyledButton(mainFrame, "Next", 44, 26, false)
     btnNext:SetPoint("LEFT", btnPrev, "RIGHT", 4, 0)
     btnNext:SetScript("OnClick", function()
         if selectedIndex > 1 then
@@ -459,7 +504,7 @@ function NS.InitUI()
         end
     end)
 
-    local btnAuto = CreateStyledButton(mainFrame, "Auto: ON", 88, 24, false)
+    local btnAuto = CreateStyledButton(mainFrame, "Auto: ON", 76, 26, false)
     btnAuto:SetPoint("LEFT", btnNext, "RIGHT", 8, 0)
     btnAuto:SetScript("OnClick", function()
         ForeverPulseDB.autoShowAfterCombat = not ForeverPulseDB.autoShowAfterCombat
@@ -471,13 +516,13 @@ function NS.InitUI()
     fontLabel:SetPoint("LEFT", btnAuto, "RIGHT", 8, 0)
     fontLabel:SetText("Font")
     fontLabel:SetTextColor(unpack(NS.Colors.textMuted))
-    fontLabel:SetWidth(38)
+    fontLabel:SetWidth(32)
     fontLabel:SetWordWrap(false)
     fontLabel:SetMaxLines(1)
 
     local fontSlider = CreateFrame("Slider", nil, mainFrame)
     fontSlider:SetPoint("LEFT", fontLabel, "RIGHT", 2, 0)
-    fontSlider:SetSize(104, 18)
+    fontSlider:SetSize(58, 18)
     fontSlider:SetOrientation("HORIZONTAL")
     fontSlider:SetMinMaxValues(10, 18)
     fontSlider:SetValueStep(1)
@@ -505,6 +550,7 @@ function NS.InitUI()
             self:SetValue(stepped)
             return
         end
+        spellPage = 1
         fontSize = stepped
         ForeverPulseDB.fontSize = stepped
         fontValue:SetText(tostring(stepped))
@@ -519,12 +565,12 @@ function NS.InitUI()
     end)
     mainFrame.fontSlider = fontSlider
 
-    local btnClear = CreateStyledButton(mainFrame, "Clear", 56, 24, false)
-    btnClear:SetPoint("RIGHT", -94, 0)
+    local btnClear = CreateStyledButton(mainFrame, "Clear", 54, 26, false)
+    btnClear:SetPoint("RIGHT", -80, 0)
     btnClear:SetPoint("BOTTOM", btnPrev, "BOTTOM", 0, 0)
     btnClear:SetScript("OnClick", function() NS.ClearHistory() end)
 
-    local btnExport = CreateStyledButton(mainFrame, "Export", 78, 24, true)
+    local btnExport = CreateStyledButton(mainFrame, "Export", 64, 26, true)
     btnExport:SetPoint("BOTTOMRIGHT", -10, 10)
     btnExport:SetScript("OnClick", function()
         NS.ShowExportModal()
@@ -560,7 +606,7 @@ function NS.InitUI()
         tblHeader:SetPoint("TOPRIGHT", -10, headerTop)
         listFrame:ClearAllPoints()
         listFrame:SetPoint("TOPLEFT", 10, headerTop - headerHeight - 1)
-        listFrame:SetPoint("BOTTOMRIGHT", -10, 54)
+        listFrame:SetPoint("BOTTOMRIGHT", -10, 80)
 
         local rowHeight = math.max(24, math.floor(fontSize * 2.2 + 0.5))
         for i, row in ipairs(mainFrame.rows) do
@@ -570,7 +616,7 @@ function NS.InitUI()
             row:SetHeight(rowHeight)
             row.spell:SetWidth(math.max(100, row:GetWidth() - 260))
         end
-        mainFrame.visibleRows = math.max(1, math.floor((listFrame:GetHeight() - 8) / rowHeight))
+        mainFrame.visibleRows = math.min(#mainFrame.rows, math.max(1, math.floor((listFrame:GetHeight() - 8) / rowHeight)))
         emptyHint:SetWidth(math.max(120, listFrame:GetWidth() - 32))
         emptyHint:SetHeight(math.max(52, fontSize * 5))
         if NS.RefreshUI then NS.RefreshUI() end
@@ -596,7 +642,12 @@ function NS.RefreshUI()
     mainFrame.btnAuto.label:SetText("Auto: " .. (ForeverPulseDB.autoShowAfterCombat and "ON" or "OFF"))
 
     local session, isLive = NS.GetDisplayedSession()
+    if session ~= displayedSession then spellPage = 1; displayedSession = session end
     if not session then
+        spellPage = 1
+        mainFrame.spellRange:SetText("Spells 0 of 0")
+        mainFrame.btnSpellPrev:SetEnabled(false)
+        mainFrame.btnSpellNext:SetEnabled(false)
         mainFrame.metaText:SetText("No recorded solo sessions yet.")
         mainFrame.kpiGain.valueText:SetText("--")
         mainFrame.kpiNet.valueText:SetText("--")
@@ -628,8 +679,16 @@ function NS.RefreshUI()
         return a.label < b.label
     end)
 
+    local pageSize = mainFrame.visibleRows or #mainFrame.rows
+    local pages = math.max(1, math.ceil(#sorted / pageSize))
+    spellPage = math.max(1, math.min(spellPage, pages))
+    local offset = (spellPage - 1) * pageSize
+    mainFrame.spellRange:SetText(#sorted == 0 and "Spells 0 of 0" or
+        string.format("Spells %d-%d of %d", offset + 1, math.min(offset + pageSize, #sorted), #sorted))
+    mainFrame.btnSpellPrev:SetEnabled(spellPage > 1)
+    mainFrame.btnSpellNext:SetEnabled(spellPage < pages)
     for i, row in ipairs(mainFrame.rows) do
-        local sp = sorted[i]
+        local sp = sorted[offset + i]
         if sp and i <= (mainFrame.visibleRows or #mainFrame.rows) then
             local spent = (sp.actualSpent and sp.actualSpent > 0) and sp.actualSpent or ((sp.baseCost or 0) * sp.casts)
             local output = session.outputTracking and tostring(sp.estOutput or 0) or "N/A"
@@ -662,6 +721,7 @@ function NS.HideUI()
 end
 
 function NS.ResetSessionSelection()
+    spellPage = 1
     selectedIndex = 1
 end
 
