@@ -8,6 +8,23 @@ local fontSize = 12
 local baseFonts = {}
 local spellPage = 1
 local displayedSession
+local selectedView = "analysis"
+
+local function GuardedScript(frame, event, callback)
+    frame:SetScript(event, function(...) return NS.RuntimeGuard.Run("ui-render", callback, ...) end)
+end
+
+local function Text(parent, value, x, y, width, lines)
+    local text = parent:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    text:SetPoint("TOPLEFT", x, y)
+    text:SetWidth(width)
+    text:SetJustifyH("LEFT")
+    text:SetWordWrap(true)
+    text:SetMaxLines(lines or 2)
+    text:SetTextColor(unpack(NS.Colors.textPrimary))
+    text:SetText(value)
+    return text
+end
 
 local function ApplyFontScale(frame, scale)
     if not frame then return end
@@ -65,13 +82,17 @@ local function EnableResize(frame, minWidth, minHeight, widthKey, heightKey, onR
     grip:SetPoint("BOTTOMRIGHT", -2, 2)
     grip:SetFrameLevel(frame:GetFrameLevel() + 10)
     grip:EnableMouse(true)
+    -- Unrotated pixel strokes preserve diagonal rendering on this client.
     for i = 1, 3 do
-        local line = grip:CreateTexture(nil, "OVERLAY")
-        line:SetColorTexture(unpack(NS.Colors.textMuted))
-        line:SetSize(i * 3, 1)
-        line:SetPoint("BOTTOMRIGHT", -2, 3 + (i - 1) * 4)
+        local length = i * 4
+        for step = 0, length - 1 do
+            local pixel = grip:CreateTexture(nil, "OVERLAY")
+            pixel:SetColorTexture(unpack(NS.Colors.textMuted))
+            pixel:SetSize(1, 1)
+            pixel:SetPoint("BOTTOMLEFT", grip, "BOTTOMRIGHT", -length - 2 + step, 2 + step)
+        end
     end
-    grip:SetScript("OnMouseDown", function(_, button)
+    GuardedScript(grip, "OnMouseDown", function(_, button)
         if button ~= "LeftButton" then return end
         isResizing = true
         frame:StartSizing("BOTTOMRIGHT", true)
@@ -83,12 +104,12 @@ local function EnableResize(frame, minWidth, minHeight, widthKey, heightKey, onR
         PersistSize(frame, widthKey, heightKey)
         if onResize then onResize() end
     end
-    grip:SetScript("OnMouseUp", function(_, button)
+    GuardedScript(grip, "OnMouseUp", function(_, button)
         if button == "LeftButton" then StopResize() end
     end)
-    frame:HookScript("OnHide", StopResize)
+    frame:HookScript("OnHide", function(...) NS.RuntimeGuard.Run("ui-render", StopResize, ...) end)
 
-    frame:SetScript("OnSizeChanged", function(self, width, height)
+    GuardedScript(frame, "OnSizeChanged", function(self, width, height)
         if isResizing then
             local boundedWidth = math.max(minWidth, math.min(width, maxWidth))
             local boundedHeight = math.max(minHeight, math.min(height, maxHeight))
@@ -133,7 +154,7 @@ local function CreateStyledButton(parent, text, width, height, isCrimson)
     label:SetTextColor(unpack(NS.Colors.textPrimary))
     btn.label = label
 
-    btn:SetScript("OnEnter", function(self)
+    GuardedScript(btn, "OnEnter", function(self)
         if isCrimson then
             self:SetBackdropColor(unpack(NS.Colors.crimsonHi))
         else
@@ -141,7 +162,7 @@ local function CreateStyledButton(parent, text, width, height, isCrimson)
             self:SetBackdropBorderColor(unpack(NS.Colors.crimson))
         end
     end)
-    btn:SetScript("OnLeave", function(self)
+    GuardedScript(btn, "OnLeave", function(self)
         self:SetBackdropColor(unpack(baseBg))
         self:SetBackdropBorderColor(unpack(border))
     end)
@@ -208,8 +229,8 @@ local function BuildExportModal()
     exportFrame:EnableMouse(true)
     exportFrame:SetMovable(true)
     exportFrame:RegisterForDrag("LeftButton")
-    exportFrame:SetScript("OnDragStart", exportFrame.StartMoving)
-    exportFrame:SetScript("OnDragStop", exportFrame.StopMovingOrSizing)
+    GuardedScript(exportFrame, "OnDragStart", exportFrame.StartMoving)
+    GuardedScript(exportFrame, "OnDragStop", exportFrame.StopMovingOrSizing)
     EnableResize(exportFrame, 440, 300, "exportWidth", "exportHeight", function()
         if updateExportLayout then updateExportLayout() end
     end)
@@ -231,7 +252,7 @@ local function BuildExportModal()
 
     local closeBtn = CreateStyledButton(header, "X", 24, 20, true)
     closeBtn:SetPoint("RIGHT", -4, 0)
-    closeBtn:SetScript("OnClick", function() exportFrame:Hide() end)
+    GuardedScript(closeBtn, "OnClick", function() exportFrame:Hide() end)
 
     local btnPlain = CreateStyledButton(exportFrame, "Plain Text", 105, 24, false)
     btnPlain:SetPoint("TOPLEFT", 10, -36)
@@ -240,6 +261,9 @@ local function BuildExportModal()
     local btnCsv = CreateStyledButton(exportFrame, "CSV", 76, 24, false)
     btnCsv:SetPoint("LEFT", btnMd, "RIGHT", 6, 0)
 
+    local btnJson = CreateStyledButton(exportFrame, "JSON", 76, 24, false)
+    btnJson:SetPoint("LEFT", btnCsv, "RIGHT", 6, 0)
+    exportFrame.jsonButton = btnJson
     local scroll = CreateFrame("ScrollFrame", nil, exportFrame, "UIPanelScrollFrameTemplate")
     scroll:SetPoint("TOPLEFT", 12, -66)
     scroll:SetPoint("BOTTOMRIGHT", -30, 12)
@@ -251,7 +275,7 @@ local function BuildExportModal()
     editBox:SetHeight(300)
     editBox:SetAutoFocus(false)
     editBox:SetTextColor(unpack(NS.Colors.textPrimary))
-    editBox:SetScript("OnEscapePressed", function() exportFrame:Hide() end)
+    GuardedScript(editBox, "OnEscapePressed", function() exportFrame:Hide() end)
     scroll:SetScrollChild(editBox)
     exportFrame.editBox = editBox
 
@@ -273,7 +297,21 @@ local function BuildExportModal()
     local function Populate()
         local session = NS.GetDisplayedSession and NS.GetDisplayedSession()
         local text = ""
-        if exportMode == "markdown" then
+        if exportMode == "offline" then
+            text = "Offline Review: open ForeverPulse-Offline.html from the release files in your browser. Export JSON here, press Ctrl+C, save it as a local .json file, then import it in Offline Review. All analysis runs locally. No server is required.\n\nSession exports contain bounded local observations rather than a complete damage combat log. Gear and stat comparisons require comparable stored dummy benchmarks."
+        elseif exportMode == "diagnostics" then
+            local snapshot = NS.GetDiagnosticsSnapshot()
+            local lines = {"ForeverPulse diagnostics (fixed codes only)"}
+            for _, entry in ipairs(snapshot.entries) do
+                lines[#lines + 1] = string.format("%s | %s | count %d | last %s", entry.operation, entry.reason, entry.count, entry.lastAt and string.format("%.1fs", entry.lastAt) or "unavailable")
+            end
+            lines[#lines + 1] = "Omitted: " .. tostring(snapshot.omitted)
+            text = table.concat(lines, "\n")
+        elseif exportMode == "json" then
+            local reason
+            text, reason = NS.ExportSessionJSON(session)
+            text = text or ("Export unavailable: " .. (reason or "export-error"))
+        elseif exportMode == "markdown" then
             text = NS.FormatMarkdown(session)
         elseif exportMode == "csv" then
             text = NS.FormatCSV(session)
@@ -286,10 +324,11 @@ local function BuildExportModal()
         editBox:SetFocus()
     end
 
-    btnPlain:SetScript("OnClick", function() exportMode = "plain"; Populate() end)
-    btnMd:SetScript("OnClick", function() exportMode = "markdown"; Populate() end)
-    btnCsv:SetScript("OnClick", function() exportMode = "csv"; Populate() end)
+    GuardedScript(btnPlain, "OnClick", function() exportMode = "plain"; Populate() end)
+    GuardedScript(btnMd, "OnClick", function() exportMode = "markdown"; Populate() end)
+    GuardedScript(btnCsv, "OnClick", function() exportMode = "csv"; Populate() end)
 
+    GuardedScript(btnJson, "OnClick", function() exportMode = "json"; Populate() end)
     exportFrame.Populate = Populate
     ApplyFontScale(exportFrame, fontSize / 12)
     updateExportLayout()
@@ -302,13 +341,10 @@ function NS.GetDisplayedSession()
     if isLive then
         return liveSession, true
     end
-    if ForeverPulseDB and ForeverPulseDB.sessions and ForeverPulseDB.sessions[selectedIndex] then
-        return ForeverPulseDB.sessions[selectedIndex], false
-    end
-    return nil, false
+    return NS.GetSessionSnapshot(selectedIndex), false
 end
 
-function NS.ShowExportModal()
+local function ShowExportModal()
     if not exportFrame then
         local candidate = BuildExportModal()
         exportFrame = candidate
@@ -320,15 +356,16 @@ function NS.ShowExportModal()
     exportFrame.Populate()
 end
 
-function NS.InitUI()
-    mainFrame = CreateFrame("Frame", "ForeverPulseMainFrame", UIParent, "BackdropTemplate")
+local function BuildMainFrame()
+    local mainFrame = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+    mainFrame:Hide()
     mainFrame:SetPoint(ForeverPulseDB.point, UIParent, ForeverPulseDB.relativePoint, ForeverPulseDB.xOfs, ForeverPulseDB.yOfs)
     mainFrame:SetFrameStrata("MEDIUM")
     mainFrame:EnableMouse(true)
     mainFrame:SetMovable(true)
     mainFrame:RegisterForDrag("LeftButton")
-    mainFrame:SetScript("OnDragStart", mainFrame.StartMoving)
-    mainFrame:SetScript("OnDragStop", function(self)
+    GuardedScript(mainFrame, "OnDragStart", mainFrame.StartMoving)
+    GuardedScript(mainFrame, "OnDragStop", function(self)
         self:StopMovingOrSizing()
         local point, _, relPoint, xOfs, yOfs = self:GetPoint()
         ForeverPulseDB.point = point
@@ -340,7 +377,7 @@ function NS.InitUI()
     EnableResize(mainFrame, 560, 390, "width", "height", function()
         if mainFrame.Layout then mainFrame.Layout() end
     end)
-    table.insert(UISpecialFrames, "ForeverPulseMainFrame")
+    -- Escape registration occurs only after the complete frame is published.
 
     -- Top Header Bar
     local header = CreateFrame("Frame", nil, mainFrame, "BackdropTemplate")
@@ -361,7 +398,7 @@ function NS.InitUI()
 
     local closeBtn = CreateStyledButton(header, "X", 24, 20, true)
     closeBtn:SetPoint("RIGHT", -5, 0)
-    closeBtn:SetScript("OnClick", function() mainFrame:Hide() end)
+    GuardedScript(closeBtn, "OnClick", function() mainFrame:Hide() end)
     statusText:SetPoint("RIGHT", closeBtn, "LEFT", -8, 0)
     statusText:SetWordWrap(false)
     statusText:SetMaxLines(1)
@@ -369,8 +406,8 @@ function NS.InitUI()
 
     -- Session Meta Subheader
     local metaBar = CreateFrame("Frame", nil, mainFrame, "BackdropTemplate")
-    metaBar:SetPoint("TOPLEFT", 10, -37)
-    metaBar:SetPoint("TOPRIGHT", -10, -37)
+    metaBar:SetPoint("TOPLEFT", 10, -72)
+    metaBar:SetPoint("TOPRIGHT", -10, -72)
     metaBar:SetHeight(24)
     ApplyGruvboxBackdrop(metaBar, NS.Colors.bgTertiary, NS.Colors.border)
 
@@ -492,13 +529,13 @@ function NS.InitUI()
 
     local btnSpellPrev = CreateStyledButton(mainFrame, "< Spells", 92, 26, false)
     btnSpellPrev:SetPoint("BOTTOMLEFT", 10, 82)
-    btnSpellPrev:SetScript("OnClick", function()
+    GuardedScript(btnSpellPrev, "OnClick", function()
         spellPage = math.max(1, spellPage - 1)
         NS.RefreshUI()
     end)
     local btnSpellNext = CreateStyledButton(mainFrame, "Spells >", 92, 26, false)
     btnSpellNext:SetPoint("BOTTOMRIGHT", -10, 82)
-    btnSpellNext:SetScript("OnClick", function()
+    GuardedScript(btnSpellNext, "OnClick", function()
         spellPage = spellPage + 1
         NS.RefreshUI()
     end)
@@ -513,8 +550,8 @@ function NS.InitUI()
     -- Footer Bar
     local btnPrev = CreateStyledButton(mainFrame, "Prev", 60, 26, false)
     btnPrev:SetPoint("BOTTOMLEFT", 10, 10)
-    btnPrev:SetScript("OnClick", function()
-        if ForeverPulseDB.sessions and selectedIndex < #ForeverPulseDB.sessions then
+    GuardedScript(btnPrev, "OnClick", function()
+        if selectedIndex < NS.GetSessionCount() then
             selectedIndex = selectedIndex + 1
             NS.RefreshUI()
         end
@@ -522,7 +559,7 @@ function NS.InitUI()
 
     local btnNext = CreateStyledButton(mainFrame, "Next", 60, 26, false)
     btnNext:SetPoint("LEFT", btnPrev, "RIGHT", 4, 0)
-    btnNext:SetScript("OnClick", function()
+    GuardedScript(btnNext, "OnClick", function()
         if selectedIndex > 1 then
             selectedIndex = selectedIndex - 1
             NS.RefreshUI()
@@ -531,11 +568,12 @@ function NS.InitUI()
 
     local btnAuto = CreateStyledButton(mainFrame, "Auto: ON", 100, 26, false)
     btnAuto:SetPoint("LEFT", btnNext, "RIGHT", 8, 0)
-    btnAuto:SetScript("OnClick", function()
+    GuardedScript(btnAuto, "OnClick", function()
         ForeverPulseDB.autoShowAfterCombat = not ForeverPulseDB.autoShowAfterCombat
         NS.RefreshUI()
     end)
     mainFrame.btnAuto = btnAuto
+    mainFrame.historyControls = {btnPrev, btnNext, btnAuto}
 
     local fontLabel = mainFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     fontLabel:SetPoint("BOTTOMLEFT", mainFrame, "BOTTOM", -104, 46)
@@ -571,7 +609,7 @@ function NS.InitUI()
     fontValue:SetMaxLines(1)
     fontValue:SetJustifyH("LEFT")
     fontValue:SetTextColor(unpack(NS.Colors.textPrimary))
-    fontSlider:SetScript("OnValueChanged", function(self, value)
+    GuardedScript(fontSlider, "OnValueChanged", function(self, value)
         local stepped = math.floor(value + 0.5)
         if stepped ~= value then
             self:SetValue(stepped)
@@ -595,13 +633,86 @@ function NS.InitUI()
     local btnClear = CreateStyledButton(mainFrame, "Clear", 70, 26, false)
     btnClear:SetPoint("RIGHT", -106, 0)
     btnClear:SetPoint("BOTTOM", btnPrev, "BOTTOM", 0, 0)
-    btnClear:SetScript("OnClick", function() NS.ClearHistory() end)
+    GuardedScript(btnClear, "OnClick", function() NS.ClearHistory() end)
 
     local btnExport = CreateStyledButton(mainFrame, "Export", 88, 26, true)
     btnExport:SetPoint("BOTTOMRIGHT", -10, 10)
-    btnExport:SetScript("OnClick", function()
+    GuardedScript(btnExport, "OnClick", function()
         NS.ShowExportModal()
     end)
+
+    mainFrame.historyControls[#mainFrame.historyControls + 1] = btnClear
+    local tabs = {}
+    for i, item in ipairs({{"analysis", "Analysis"}, {"spells", "Spells"}, {"alerts", "Alerts"}}) do
+        local key = item[1]
+        local button = CreateStyledButton(mainFrame, item[2], 106, 28, false)
+        button:SetPoint("TOPLEFT", 10 + (i - 1) * 112, -36)
+        GuardedScript(button, "OnClick", function() selectedView = key; NS.RefreshUI() end)
+        tabs[key] = button
+    end
+    mainFrame.tabs = tabs
+    local analysis = CreateFrame("Frame", nil, mainFrame)
+    analysis:SetPoint("TOPLEFT", 10, -72)
+    analysis:SetPoint("BOTTOMRIGHT", -10, 116)
+    analysis.heading = Text(analysis, "Live Solo Outlook", 0, 0, 530, 1)
+    analysis.pace = Text(analysis, "Recent Solo Pace", 0, -28, 255, 4)
+    analysis.recovery = Text(analysis, "Stop Spending", 275, -28, 255, 4)
+    analysis.pacing = Text(analysis, "Learning", 0, -126, 530, 2)
+    analysis.quality = Text(analysis, "", 0, -178, 530, 1)
+    mainFrame.analysis = analysis
+    local alertStrip = Text(mainFrame, "", 10, -mainFrame:GetHeight() + 108, 530, 1)
+    mainFrame.alertStrip = alertStrip
+    local alerts = CreateFrame("Frame", nil, mainFrame)
+    alerts:SetPoint("TOPLEFT", 10, -72)
+    alerts:SetPoint("BOTTOMRIGHT", -10, 116)
+    Text(alerts, "Local visual alerts", 0, 0, 530, 1)
+    local enabled = CreateStyledButton(alerts, "Alerts: ON", 162, 28, false)
+    enabled:SetPoint("TOPLEFT", 0, -28)
+    local runwayToggle = CreateStyledButton(alerts, "Runway: OFF", 162, 28, false)
+    runwayToggle:SetPoint("TOPLEFT", 178, -28)
+    local fields = {}
+    for i, field in ipairs({{"reservePercent", "Reserve %"}, {"readinessPercent", "Ready %"}, {"runwaySeconds", "Runway sec"}}) do
+        local x = (i - 1) * 178
+        Text(alerts, field[2], x, -65, 166, 1)
+        local input = CreateFrame("EditBox", nil, alerts, "InputBoxTemplate")
+        input:SetPoint("TOPLEFT", x + 6, -93)
+        input:SetSize(150, 28)
+        input:SetFontObject("ChatFontNormal")
+        input:SetAutoFocus(false)
+        fields[field[1]] = input
+    end
+    alerts.fields = fields
+    alerts.message = Text(alerts, "Reserve + 10 must be at most readiness. Visual alerts only.", 0, -135, 530, 3)
+    local draft = NS.GetAlertSettings()
+    for key, input in pairs(fields) do input:SetText(tostring(draft[key])) end
+    local function ToggleLabels()
+        enabled.label:SetText("Alerts: " .. (draft.enabled and "ON" or "OFF"))
+        runwayToggle.label:SetText("Runway: " .. (draft.runwayEnabled and "ON" or "OFF"))
+    end
+    GuardedScript(enabled, "OnClick", function() draft.enabled = not draft.enabled; ToggleLabels() end)
+    GuardedScript(runwayToggle, "OnClick", function() draft.runwayEnabled = not draft.runwayEnabled; ToggleLabels() end)
+    ToggleLabels()
+    local apply = CreateStyledButton(alerts, "Apply", 110, 28, true)
+    apply:SetPoint("TOPLEFT", 350, -28)
+    GuardedScript(apply, "OnClick", function()
+        local candidate = {enabled=draft.enabled, runwayEnabled=draft.runwayEnabled}
+        for key, input in pairs(fields) do candidate[key] = tonumber(input:GetText()) end
+        local ok, reason = NS.SetAlertSettings(candidate)
+        alerts.message:SetText(ok and "Saved. Visual alerts use these local thresholds." or
+            (reason == "invalid-order" and "Not saved: readiness must be at least reserve + 10." or "Not saved: enter whole numbers. Reserve 0-90, ready 10-100, runway 5-120."))
+        if ok then draft = NS.GetAlertSettings() end
+        NS.RefreshUI()
+    end)
+    alerts.apply = apply
+    mainFrame.alerts = alerts
+    local offline = CreateStyledButton(mainFrame, "Offline Review", 164, 26, false)
+    offline:SetPoint("BOTTOMLEFT", 10, 10)
+    GuardedScript(offline, "OnClick", function() exportMode = "offline"; NS.ShowExportModal() end)
+    local diagnostics = CreateStyledButton(mainFrame, "Diagnostics", 142, 26, false)
+    diagnostics:SetPoint("LEFT", offline, "RIGHT", 8, 0)
+    GuardedScript(diagnostics, "OnClick", function() exportMode = "diagnostics"; NS.ShowExportModal() end)
+    mainFrame.localControls = {offline, diagnostics}
+    mainFrame.spellControls = {metaBar, kpiGain, kpiNet, kpiFSR, kpiWand, tblHeader, listFrame, btnSpellPrev, btnSpellNext, spellRange}
 
     mainFrame.Layout = function()
         brand:SetWidth(math.ceil(brand:GetUnboundedStringWidth()) + 4)
@@ -624,7 +735,7 @@ function NS.InitUI()
 
         local metaHeight = math.max(30, math.ceil(fontSize * 2.6))
         metaBar:SetHeight(metaHeight)
-        local kpiTop = -(37 + metaHeight + 7)
+        local kpiTop = -(72 + metaHeight + 7)
         kpiGain:ClearAllPoints()
         kpiGain:SetPoint("TOPLEFT", 10, kpiTop)
         local headerTop = kpiTop - 62
@@ -646,6 +757,18 @@ function NS.InitUI()
             LayoutSpellColumns(row, row.spell, row.casts, row.cost, row.out, row.eff)
         end
         mainFrame.visibleRows = math.min(#mainFrame.rows, math.max(1, math.floor((listFrame:GetHeight() - 8) / rowHeight)))
+        local bodyWidth = mainFrame:GetWidth() - 20
+        local half = (bodyWidth - 16) / 2
+        analysis.heading:SetWidth(bodyWidth)
+        analysis.pace:SetWidth(half)
+        analysis.recovery:ClearAllPoints()
+        analysis.recovery:SetPoint("TOPLEFT", half + 16, -28)
+        analysis.recovery:SetWidth(half)
+        analysis.pacing:SetWidth(bodyWidth)
+        analysis.quality:SetWidth(bodyWidth)
+        alertStrip:ClearAllPoints()
+        alertStrip:SetPoint("BOTTOMLEFT", 10, 82)
+        alertStrip:SetWidth(bodyWidth)
         emptyHint:SetWidth(math.max(120, listFrame:GetWidth() - 32))
         emptyHint:SetHeight(math.max(52, fontSize * 5))
         if NS.RefreshUI then NS.RefreshUI() end
@@ -658,10 +781,21 @@ function NS.InitUI()
     fontValue:SetText(tostring(fontSize))
     mainFrame.Layout()
     mainFrame:Hide()
-    NS.RefreshUI()
+    return mainFrame
 end
 
-function NS.RefreshUI()
+function NS.InitUI()
+    return NS.RuntimeGuard.Run("ui-init", function()
+        if mainFrame then return end
+        local candidate = BuildMainFrame()
+        mainFrame = candidate
+        _G.ForeverPulseMainFrame = candidate
+        table.insert(UISpecialFrames, "ForeverPulseMainFrame")
+        NS.RefreshUI()
+    end)
+end
+
+local function RefreshUI()
     if not mainFrame then return end
 
     local statusLabel, statusColor = NS.GetTrackerStatus()
@@ -670,8 +804,46 @@ function NS.RefreshUI()
 
     mainFrame.btnAuto.label:SetText("Auto: " .. (ForeverPulseDB.autoShowAfterCombat and "ON" or "OFF"))
 
+    for key, tab in pairs(mainFrame.tabs) do
+        tab:SetBackdropBorderColor(unpack(key == selectedView and NS.Colors.crimsonHi or NS.Colors.border))
+    end
+    local isSpells = selectedView == "spells"
+    for _, frame in ipairs(mainFrame.spellControls) do if isSpells then frame:Show() else frame:Hide() end end
+    for _, frame in ipairs(mainFrame.historyControls) do if isSpells then frame:Show() else frame:Hide() end end
+    for _, frame in ipairs(mainFrame.localControls) do if isSpells then frame:Hide() else frame:Show() end end
+    if selectedView == "analysis" then mainFrame.analysis:Show() else mainFrame.analysis:Hide() end
+    if selectedView == "alerts" then mainFrame.alerts:Show() else mainFrame.alerts:Hide() end
+    mainFrame.alertStrip:SetText("")
+    if not isSpells then
+        local snapshot = NS.GetAnalysisSnapshot()
+        local states = {learning="Learning",ready="Ready",paused="Paused",unavailable="Unavailable"}
+        local function Forecast(title, value, target)
+            local blocked = snapshot.state == "paused" or snapshot.state == "unavailable"
+            local state = states[blocked and snapshot.state or value.state] or "Unavailable"
+            local range = not blocked and value.state == "ready" and value.secondsLow and value.secondsHigh and
+                string.format("%.0f-%.0f sec", value.secondsLow, value.secondsHigh) or state
+            return string.format("%s\n%s (to %d%%)\n%d samples / %.0fs\n%s", title, range, target,
+                value.sampleCount or 0, value.windowSeconds or 0, snapshot.reason or value.reason or "Observed pace continues")
+        end
+        mainFrame.analysis.pace:SetText(Forecast("Recent Solo Pace", snapshot.pace, snapshot.reservePercent))
+        mainFrame.analysis.recovery:SetText(Forecast("Stop Spending", snapshot.recovery, snapshot.readinessPercent))
+        local pacing = snapshot.pacing
+        mainFrame.analysis.pacing:SetText(string.format("Paid/min: %s | FSR-free: %s\nNear-reset spends: %s%s",
+            pacing.castsPerMinute and string.format("%.1f", pacing.castsPerMinute) or "unavailable",
+            pacing.fsrFreeSeconds and string.format("%.1fs", pacing.fsrFreeSeconds) or "unavailable",
+            tostring(pacing.nearResetGaps or 0), pacing.partial and " | Partial coverage" or ""))
+        mainFrame.analysis.quality:SetText(string.format("%s | As of %s | Empirical ranges",
+            snapshot.reason or states[snapshot.state] or "Unavailable", snapshot.asOf and string.format("%.1fs", snapshot.asOf) or "unavailable"))
+        if snapshot.state ~= "paused" and snapshot.state ~= "unavailable" then
+            local labels = {}
+            for _, alert in ipairs(snapshot.alerts or {}) do labels[#labels + 1] = alert.text end
+            mainFrame.alertStrip:SetText(table.concat(labels, " | "))
+        end
+        return
+    end
     local session, isLive = NS.GetDisplayedSession()
-    if session ~= displayedSession then spellPage = 1; displayedSession = session end
+    local sessionKey = session and (session.id or session) or nil
+    if sessionKey ~= displayedSession then spellPage = 1; displayedSession = sessionKey end
     if not session then
         spellPage = 1
         mainFrame.spellRange:SetText("Spells 0 of 0")
@@ -689,7 +861,7 @@ function NS.RefreshUI()
 
     mainFrame.emptyHint:Hide()
     local m = NS.ComputeMetrics(session)
-    local totalCount = (ForeverPulseDB.sessions and #ForeverPulseDB.sessions) or 0
+    local totalCount = NS.GetSessionCount()
     local badge = isLive and "[LIVE]" or string.format("[%d/%d]", math.min(selectedIndex, math.max(1, totalCount)), math.max(1, totalCount))
 
     mainFrame.metaText:SetText(string.format("%s %s | %s (%.1fs)", badge, session.target or "Target", session.zone or "Zone", m.duration))
@@ -725,7 +897,7 @@ function NS.RefreshUI()
                 and string.format("%.2f", sp.estOutput / spent) or "N/A"
             row.spell:SetText(sp.label)
             row.casts:SetText(tostring(sp.casts))
-            row.cost:SetText(tostring(spent))
+            row.cost:SetText(sp.costKnown == false and "N/A" or tostring(spent))
             row.out:SetText(output)
             row.eff:SetText(eff)
             row:Show()
@@ -735,8 +907,16 @@ function NS.RefreshUI()
     end
 end
 
+function NS.RefreshUI()
+    local ok, reason = NS.RuntimeGuard.Run("ui-render", RefreshUI)
+    if not ok and mainFrame then
+        NS.RuntimeGuard.Run("ui-render", function() mainFrame.alertStrip:SetText(""); mainFrame.statusText:SetText("UI unavailable; see diagnostics") end)
+    end
+    return ok, reason
+end
+
 function NS.ShowUI(index)
-    if index then selectedIndex = index end
+    if index then selectedIndex = index; selectedView = "spells" end
     if mainFrame then
         mainFrame:Show()
         NS.RefreshUI()
@@ -764,3 +944,8 @@ function NS.ToggleUI()
         NS.RefreshUI()
     end
 end
+local ShowUI, HideUI, ToggleUI = NS.ShowUI, NS.HideUI, NS.ToggleUI
+function NS.ShowExportModal() return NS.RuntimeGuard.Run("ui-export", ShowExportModal) end
+function NS.ShowUI(...) return NS.RuntimeGuard.Run("ui-show", ShowUI, ...) end
+function NS.HideUI(...) return NS.RuntimeGuard.Run("ui-show", HideUI, ...) end
+function NS.ToggleUI(...) return NS.RuntimeGuard.Run("ui-show", ToggleUI, ...) end

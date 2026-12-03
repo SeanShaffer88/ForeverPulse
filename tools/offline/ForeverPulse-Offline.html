@@ -1,0 +1,1984 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; worker-src 'none'"
+    />
+    <title>ForeverPulse — Offline Review</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #1d2021;
+        --panel: #282828;
+        --raised: #32302f;
+        --text: #ebdbb2;
+        --muted: #bdae93;
+        --line: #665c54;
+        --accent: #76172a;
+        --focus: #fabd2f;
+        --good: #b8bb26;
+        --bad: #fb4934;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font:
+          16px/1.45 "Segoe UI",
+          system-ui,
+          sans-serif;
+      }
+      header,
+      main {
+        max-width: 1280px;
+        margin: auto;
+        padding: 20px 24px;
+      }
+      header {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 16px;
+        border-bottom: 1px solid var(--line);
+      }
+      h1 {
+        font-size: 25px;
+        font-weight: 600;
+        margin: 0;
+      }
+      h2 {
+        font-size: 20px;
+        margin: 0 0 12px;
+      }
+      h3 {
+        font-size: 17px;
+        margin: 0 0 8px;
+      }
+      p {
+        margin: 8px 0;
+      }
+      .muted,
+      small {
+        color: var(--muted);
+      }
+      nav {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-bottom: 16px;
+      }
+      button,
+      .file-label,
+      select,
+      input,
+      textarea {
+        font: inherit;
+        color: inherit;
+        background: var(--raised);
+        border: 1px solid var(--line);
+        border-radius: 2px;
+      }
+      button,
+      .file-label {
+        padding: 8px 12px;
+        cursor: pointer;
+      }
+      button:hover,
+      .file-label:hover {
+        border-color: var(--text);
+      }
+      button[aria-pressed="true"],
+      button.primary {
+        background: var(--accent);
+      }
+      button:disabled {
+        opacity: 0.55;
+        cursor: default;
+      }
+      button:focus-visible,
+      select:focus-visible,
+      input:focus-visible,
+      textarea:focus-visible,
+      .file-label:focus-within {
+        outline: 3px solid var(--focus);
+        outline-offset: 2px;
+      }
+      select,
+      input {
+        padding: 7px;
+        max-width: 100%;
+      }
+      textarea {
+        width: 100%;
+        min-height: 140px;
+        padding: 10px;
+        resize: vertical;
+        tab-size: 2;
+        font:
+          13px/1.5 Consolas,
+          monospace;
+      }
+      .toolbar {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .panel {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        padding: 16px;
+        margin-top: 14px;
+      }
+      .review-grid {
+        display: grid;
+        grid-template-columns: 220px minmax(0, 1fr);
+        gap: 16px;
+      }
+      .review-grid > .panel {
+        min-width: 0;
+      }
+      .stats {
+        display: flex;
+        gap: 24px;
+        flex-wrap: wrap;
+        padding: 8px 0 16px;
+        border-bottom: 1px solid var(--line);
+      }
+      .stat strong {
+        display: block;
+        font-size: 22px;
+        font-weight: 500;
+      }
+      .stat span {
+        font-size: 14px;
+        color: var(--muted);
+      }
+      .status {
+        min-height: 24px;
+        margin: 12px 0;
+        color: var(--muted);
+      }
+      .error {
+        color: var(--bad);
+        white-space: pre-wrap;
+      }
+      .good {
+        color: var(--good);
+      }
+      .notice {
+        border-left: 3px solid var(--focus);
+        padding: 8px 12px;
+        background: var(--raised);
+      }
+      .codebox {
+        font:
+          13px/1.45 Consolas,
+          monospace;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      .grid-two {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+      }
+      .table-wrap {
+        overflow-x: auto;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        font-size: 14px;
+      }
+      th,
+      td {
+        text-align: left;
+        padding: 8px;
+        border-bottom: 1px solid var(--line);
+        vertical-align: top;
+        overflow-wrap: anywhere;
+      }
+      th {
+        color: var(--muted);
+        font-weight: 500;
+      }
+      caption {
+        text-align: left;
+        padding: 8px 0;
+      }
+      .timeline {
+        width: 100%;
+        height: 160px;
+        display: block;
+        margin: 12px 0;
+        background: var(--bg);
+        border: 1px solid var(--line);
+      }
+      .badge {
+        display: inline-block;
+        border: 1px solid var(--line);
+        padding: 2px 7px;
+        font-size: 13px;
+      }
+      .pager {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-top: 12px;
+      }
+      .block {
+        display: block;
+        margin: 8px 0;
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      footer {
+        max-width: 1280px;
+        margin: 8px auto 24px;
+        padding: 0 24px;
+        color: var(--muted);
+        font-size: 14px;
+      }
+      summary {
+        cursor: pointer;
+        padding: 6px 0;
+      }
+      .result {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      .file-label input {
+        max-width: 220px;
+        font-size: 13px;
+        margin-left: 6px;
+      }
+      label > span {
+        display: block;
+        margin-bottom: 4px;
+      }
+      @media (max-width: 800px) {
+        header {
+          display: block;
+        }
+        header small {
+          display: block;
+          margin-top: 8px;
+        }
+        .review-grid,
+        .grid-two {
+          grid-template-columns: 1fr;
+        }
+        .stats {
+          gap: 18px;
+        }
+        header,
+        main {
+          padding: 16px;
+        }
+        footer {
+          padding: 0 16px;
+        }
+        .review-grid > .panel:first-child {
+          margin-bottom: -14px;
+        }
+      }
+      @media (prefers-contrast: more) {
+        :root {
+          --line: #bdae93;
+          --muted: #ebdbb2;
+        }
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        button {
+          transition: border-color 0.1s;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>ForeverPulse <span class="muted">/ Offline Review</span></h1>
+      <small>Local files only · No server · No telemetry</small>
+    </header>
+    <main>
+      <nav aria-label="Analysis tools">
+        <button type="button" data-tab="review" aria-pressed="true">
+          Combat review</button
+        ><button type="button" data-tab="benchmarks" aria-pressed="false">
+          Controlled benchmarks</button
+        ><button type="button" data-tab="gear" aria-pressed="false">
+          Gear search
+        </button>
+      </nav>
+      <section id="review" aria-labelledby="review-title">
+        <h2 id="review-title">Review observed casts and mana</h2>
+        <div class="toolbar">
+          <label class="file-label"
+            >Open log JSON
+            <input
+              id="log-file"
+              type="file"
+              accept=".json,application/json" /></label
+          ><button type="button" id="sample-log">Load synthetic example</button
+          ><button type="button" id="save-log" disabled>
+            Save validated JSON
+          </button>
+        </div>
+        <details class="panel">
+          <summary>Paste an addon JSON export</summary>
+          <label class="block" for="log-text">Export text (maximum 2 MiB)</label
+          ><textarea
+            id="log-text"
+            spellcheck="false"
+            placeholder="Paste the JSON export from ForeverPulse. Never paste executable Lua SavedVariables."
+          ></textarea
+          ><button type="button" id="import-log" class="primary">
+            Validate and open
+          </button>
+        </details>
+        <p id="import-status" class="status" role="status" aria-live="polite">
+          Open a local ForeverPulse JSON export. Import validation finishes
+          before the current view changes.
+        </p>
+        <div id="import-error" class="error" role="alert"></div>
+        <div class="review-grid">
+          <aside class="panel">
+            <h3>Recording</h3>
+            <label for="session-select" class="block">Session</label
+            ><select id="session-select" disabled>
+              <option>No recording loaded</option>
+            </select>
+            <p id="session-quality" class="muted">No player data is loaded.</p>
+            <p id="client-info" class="muted"></p>
+            <details>
+              <summary>Recording assumptions</summary>
+              <ul id="assumptions"></ul>
+            </details>
+          </aside>
+          <section class="panel" aria-labelledby="timeline-title">
+            <h3 id="timeline-title">Resource and cast timeline</h3>
+            <div id="session-stats" class="stats"></div>
+            <svg
+              id="timeline"
+              class="timeline"
+              viewBox="0 0 900 160"
+              role="img"
+              aria-label="Mana observations and five-second-rule windows"
+            >
+              <text x="20" y="80" fill="#bdae93">No recording loaded</text>
+            </svg>
+            <p id="timeline-note" class="muted">
+              Damage and DPS are not supplied by this log format.
+            </p>
+            <div class="toolbar">
+              <label for="event-filter">Events</label
+              ><select id="event-filter">
+                <option value="all">All observations</option>
+                <option value="cast">Casts</option>
+                <option value="mana">Mana</option>
+                <option value="fsr">Five-second rule</option>
+                <option value="gap">Data gaps</option></select
+              ><button type="button" id="save-events" disabled>
+                Save filtered CSV
+              </button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <caption>
+                  Recorded observations — cast cost and mana delta can describe
+                  the same spend.
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Time</th>
+                    <th scope="col">Kind</th>
+                    <th scope="col">Observation</th>
+                  </tr>
+                </thead>
+                <tbody id="events-body">
+                  <tr>
+                    <td colspan="3">No observations loaded.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="pager">
+              <button id="events-prev" type="button" disabled>Previous</button
+              ><span id="events-range">0 events</span
+              ><button id="events-next" type="button" disabled>Next</button>
+            </div>
+          </section>
+        </div>
+      </section>
+      <section id="benchmarks" aria-labelledby="bench-title" hidden>
+        <h2 id="bench-title">Derive weights from controlled paired trials</h2>
+        <p class="notice">
+          Ordinary combat logs do not identify causal stat weights. Supply at
+          least three controlled baseline/variant pairs per stat. DPS requires
+          manually measured damage and duration; mana efficiency requires the
+          same declared spell mix.
+        </p>
+        <div class="grid-two">
+          <section class="panel">
+            <h3>Benchmark input</h3>
+            <label class="block" for="benchmark-text"
+              >ForeverPulseBenchmarks JSON</label
+            ><textarea id="benchmark-text" spellcheck="false"></textarea>
+            <div class="toolbar">
+              <button id="sample-benchmarks" type="button">
+                Load synthetic example</button
+              ><button id="derive-weights" type="button" class="primary">
+                Validate and derive
+              </button>
+            </div>
+            <details>
+              <summary>Input requirements</summary>
+              <p>
+                Each pair changes one stat. Target, build, character context,
+                rotation, buffs, duration rule and all other declared stats must
+                match. Trials are complete, explicitly declared measurements.
+                Duration differs by no more than 1% within a pair.
+              </p>
+              <p>
+                The example is synthetic, not a player result. The supported
+                objectives are <code>damagePerSecond</code> and
+                <code>castsPer1000Mana</code>.
+              </p>
+            </details>
+          </section>
+          <section class="panel">
+            <h3>Derived weights</h3>
+            <p id="benchmark-status" role="status" aria-live="polite">
+              No validated benchmark is loaded.
+            </p>
+            <div id="benchmark-error" class="error" role="alert"></div>
+            <div class="table-wrap">
+              <table>
+                <caption>
+                  Objective change per stat point
+                </caption>
+                <thead>
+                  <tr>
+                    <th>Stat</th>
+                    <th>Median</th>
+                    <th>Empirical range</th>
+                    <th>Pairs</th>
+                  </tr>
+                </thead>
+                <tbody id="weights-body"></tbody>
+              </table>
+            </div>
+            <p class="muted">
+              The range is the observed minimum–maximum, not a statistical
+              confidence interval. Conditions are user-declared, not
+              independently verified.
+            </p>
+            <button id="save-weights" type="button" disabled>
+              Save derived results
+            </button>
+          </section>
+        </div>
+      </section>
+      <section id="gear" aria-labelledby="gear-title" hidden>
+        <h2 id="gear-title">Search supplied gear under explicit weights</h2>
+        <p class="notice">
+          This finds the highest-scoring valid set among supplied candidates
+          under a linear model. It is not a universal gear simulator. Unknown
+          procs and set effects are excluded unless a fixed contribution is
+          explicitly declared.
+        </p>
+        <div class="grid-two">
+          <section class="panel">
+            <h3>Candidate input</h3>
+            <label class="block" for="gear-text">ForeverPulseGear JSON</label
+            ><textarea id="gear-text" spellcheck="false"></textarea>
+            <div class="toolbar">
+              <button id="sample-gear" type="button">
+                Load synthetic example</button
+              ><button id="use-weights" type="button" disabled>
+                Use derived weights
+              </button>
+            </div>
+            <div class="toolbar" style="margin-top: 12px">
+              <button id="search-gear" type="button" class="primary">
+                Validate and search</button
+              ><button id="cancel-search" type="button" disabled>Cancel</button>
+            </div>
+            <details>
+              <summary>Search limits and assumptions</summary>
+              <p>
+                At most 100 items, ten supplied items per slot, seventeen slots
+                and 100,000 visited search nodes. Unique groups, candidate
+                identity and two-hand/off-hand conflicts are enforced. Finger
+                and trinket candidates can fill either matching slot but a
+                candidate ID can only be used once.
+              </p>
+              <p>
+                A capped or cancelled run reports “best found; search
+                incomplete.” Scores only cover the configured slots, supplied
+                stats and declared fixed contributions.
+              </p>
+            </details>
+          </section>
+          <section class="panel">
+            <h3>Result</h3>
+            <p id="gear-status" role="status" aria-live="polite">
+              No candidate search has run.
+            </p>
+            <div id="gear-error" class="error" role="alert"></div>
+            <div class="table-wrap">
+              <table>
+                <caption id="gear-caption">
+                  Configured slots
+                </caption>
+                <thead>
+                  <tr>
+                    <th>Slot</th>
+                    <th>Candidate</th>
+                    <th>Score</th>
+                  </tr>
+                </thead>
+                <tbody id="gear-body"></tbody>
+              </table>
+            </div>
+            <p id="gear-warnings" class="result muted"></p>
+            <button id="save-gear" type="button" disabled>
+              Save search result
+            </button>
+          </section>
+        </div>
+      </section>
+    </main>
+    <footer>
+      All work stays in this browser tab. Nothing is uploaded or automatically
+      saved. Close the tab to discard loaded data. Save files explicitly when
+      you want to keep a result.
+    </footer>
+    <script id="foreverpulse-engine">
+      (() => {
+        "use strict";
+        const LIMIT = Object.freeze({
+          bytes: 2097152,
+          depth: 16,
+          sessions: 100,
+          events: 8192,
+          sessionEvents: 512,
+          integer: 2147483647,
+          amount: 1e12,
+        });
+        const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+        function fail(path, message) {
+          throw new Error(path + ": " + message);
+        }
+        function object(v, path) {
+          if (
+            v === null ||
+            typeof v !== "object" ||
+            Array.isArray(v) ||
+            ![Object.prototype, null].includes(Object.getPrototypeOf(v))
+          )
+            fail(path, "expected an ordinary object");
+          return v;
+        }
+        function keys(v, required, optional, path) {
+          object(v, path);
+          const allowed = new Set([...required, ...optional]);
+          for (const k of Object.keys(v))
+            if (!allowed.has(k)) fail(path, "unsupported key " + k);
+          for (const k of required) if (!own(v, k)) fail(path, "missing " + k);
+          return v;
+        }
+        function number(v, min, max, path, integer = false) {
+          if (
+            typeof v !== "number" ||
+            !Number.isFinite(v) ||
+            v < min ||
+            v > max ||
+            (integer && !Number.isInteger(v))
+          )
+            fail(path, "invalid " + (integer ? "integer" : "number"));
+          return v;
+        }
+        function string(v, max, path, empty = false, whitespace = false) {
+          if (
+            typeof v !== "string" ||
+            v.length > max ||
+            (!empty && !v.length) ||
+            (whitespace
+              ? /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(v)
+              : /[\u0000-\u001f\u007f]/u.test(v))
+          )
+            fail(path, "invalid text");
+          return v;
+        }
+        function bool(v, path) {
+          if (typeof v !== "boolean") fail(path, "expected true or false");
+          return v;
+        }
+        function array(v, max, path) {
+          if (!Array.isArray(v) || v.length > max)
+            fail(path, "invalid array or limit exceeded");
+          for (let i = 0; i < v.length; i++)
+            if (!own(v, i)) fail(path, "sparse arrays are unsupported");
+          return v;
+        }
+        function nullable(v, check) {
+          if (v !== null) check(v);
+        }
+        function boundedParse(text) {
+          if (typeof text !== "string") fail("input", "expected JSON text");
+          if (new TextEncoder().encode(text).byteLength > LIMIT.bytes)
+            fail("input", "file exceeds 2 MiB");
+          let value;
+          try {
+            value = JSON.parse(text);
+          } catch {
+            fail("input", "invalid JSON");
+          }
+          const stack = [[value, 0]];
+          let visited = 0;
+          while (stack.length) {
+            const [node, depth] = stack.pop();
+            if (depth > LIMIT.depth) fail("input", "nesting exceeds 16");
+            if (++visited > 200000) fail("input", "too many values");
+            if (node && typeof node === "object")
+              for (const key of Object.keys(node)) {
+                if (
+                  key === "__proto__" ||
+                  key === "prototype" ||
+                  key === "constructor"
+                )
+                  fail("input", "reserved key");
+                stack.push([node[key], depth + 1]);
+              }
+          }
+          return value;
+        }
+        function validateLog(value) {
+          keys(
+            value,
+            [
+              "format",
+              "schemaVersion",
+              "addonVersion",
+              "client",
+              "sessions",
+              "assumptions",
+            ],
+            [],
+            "log",
+          );
+          if (
+            value.format !== "ForeverPulseCombatLog" ||
+            value.schemaVersion !== 1
+          )
+            fail("log", "unsupported format or schema version");
+          string(value.addonVersion, 64, "addonVersion");
+          keys(
+            value.client,
+            ["version", "build", "interface", "lua"],
+            [],
+            "client",
+          );
+          for (const k of ["version", "build", "lua"])
+            nullable(value.client[k], (v) => string(v, 64, "client." + k));
+          nullable(value.client.interface, (v) =>
+            number(v, 1, LIMIT.integer, "client.interface", true),
+          );
+          array(value.assumptions, 32, "assumptions").forEach((v, i) =>
+            string(v, 256, "assumptions[" + i + "]", true, true),
+          );
+          const ids = new Set();
+          let total = 0;
+          array(value.sessions, LIMIT.sessions, "sessions").forEach((s, i) => {
+            const p = "sessions[" + i + "]";
+            keys(s, ["id", "duration", "summary", "events", "quality"], [], p);
+            string(s.id, 64, p + ".id");
+            if (ids.has(s.id)) fail(p, "duplicate session ID");
+            ids.add(s.id);
+            number(s.duration, 0, 604800, p + ".duration");
+            keys(
+              s.summary,
+              ["manaGained", "manaSpent", "fsrSeconds", "castCount"],
+              [],
+              p + ".summary",
+            );
+            for (const k of ["manaGained", "manaSpent"])
+              number(s.summary[k], 0, LIMIT.amount, p + ".summary." + k);
+            number(
+              s.summary.fsrSeconds,
+              0,
+              s.duration,
+              p + ".summary.fsrSeconds",
+            );
+            number(
+              s.summary.castCount,
+              0,
+              LIMIT.integer,
+              p + ".summary.castCount",
+              true,
+            );
+            keys(
+              s.quality,
+              ["partial", "omittedEvents", "gaps"],
+              [],
+              p + ".quality",
+            );
+            bool(s.quality.partial, p + ".quality.partial");
+            for (const k of ["omittedEvents", "gaps"])
+              number(s.quality[k], 0, LIMIT.integer, p + ".quality." + k, true);
+            if (
+              (s.quality.omittedEvents || s.quality.gaps) &&
+              !s.quality.partial
+            )
+              fail(p + ".quality", "omissions and gaps require partial=true");
+            let previousSequence = 0,
+              previousTime = 0;
+            array(s.events, LIMIT.sessionEvents, p + ".events").forEach(
+              (e, j) => {
+                const q = p + ".events[" + j + "]";
+                object(e, q);
+                if (!["cast", "mana", "fsr", "gap"].includes(e.kind))
+                  fail(q, "unknown event kind");
+                const fields = {
+                  cast: [["spellId", "cost"], ["label"]],
+                  mana: [["value", "delta"], ["max"]],
+                  fsr: [["active"], []],
+                  gap: [["reason"], []],
+                }[e.kind];
+                keys(e, ["sequence", "t", "kind", ...fields[0]], fields[1], q);
+                number(e.sequence, 1, LIMIT.integer, q + ".sequence", true);
+                number(e.t, 0, s.duration, q + ".t");
+                if (e.sequence <= previousSequence || e.t < previousTime)
+                  fail(
+                    q,
+                    "events must have increasing sequence and nondecreasing time",
+                  );
+                previousSequence = e.sequence;
+                previousTime = e.t;
+                if (e.kind === "cast") {
+                  nullable(e.spellId, (v) =>
+                    number(v, 1, LIMIT.integer, q + ".spellId", true),
+                  );
+                  nullable(e.cost, (v) =>
+                    number(v, 0, LIMIT.amount, q + ".cost"),
+                  );
+                  if (own(e, "label")) string(e.label, 128, q + ".label", true);
+                } else if (e.kind === "mana") {
+                  number(e.value, 0, LIMIT.amount, q + ".value");
+                  number(e.delta, -LIMIT.amount, LIMIT.amount, q + ".delta");
+                  if (own(e, "max")) {
+                    number(e.max, Number.MIN_VALUE, LIMIT.amount, q + ".max");
+                    if (e.value > e.max) fail(q, "mana exceeds maximum");
+                  }
+                } else if (e.kind === "fsr") bool(e.active, q + ".active");
+                else if (
+                  ![
+                    "missing-api",
+                    "restricted",
+                    "invalid-data",
+                    "api-error",
+                    "clock",
+                    "overflow",
+                    "context-reset",
+                  ].includes(e.reason)
+                )
+                  fail(q, "unsupported gap reason");
+              },
+            );
+            total += s.events.length;
+            if (total > LIMIT.events)
+              fail("sessions", "global event limit exceeded");
+          });
+          return value;
+        }
+        function importLog(text) {
+          return validateLog(boundedParse(text));
+        }
+        function summarizeSession(session) {
+          const gaps = [];
+          let previous = null;
+          for (const event of session.events) {
+            if (event.kind === "gap") previous = null;
+            else if (event.kind === "cast") {
+              if (previous !== null) gaps.push(event.t - previous);
+              previous = event.t;
+            }
+          }
+          gaps.sort((a, b) => a - b);
+          const middle = Math.floor(gaps.length / 2);
+          return {
+            castIntervals: gaps.length,
+            medianCastInterval: gaps.length
+              ? gaps.length % 2
+                ? gaps[middle]
+                : (gaps[middle - 1] + gaps[middle]) / 2
+              : null,
+            longestCastInterval: gaps.length ? gaps.at(-1) : null,
+            castsPerMinute: session.duration
+              ? (session.summary.castCount * 60) / session.duration
+              : null,
+            netManaPerSecond: session.duration
+              ? (session.summary.manaGained - session.summary.manaSpent) /
+                session.duration
+              : null,
+            partial: session.quality.partial,
+          };
+        }
+        function csvCell(v) {
+          if (v === null || v === undefined) return '""';
+          if (typeof v === "number") return String(v);
+          let text = String(v);
+          if (/^[=+\-@\t\r]/u.test(text)) text = "'" + text;
+          return '"' + text.replaceAll('"', '""') + '"';
+        }
+        function eventsCSV(session, kind = "all") {
+          const events = session.events.filter(
+            (e) => kind === "all" || e.kind === kind,
+          );
+          const fields = [
+            "sequence",
+            "t",
+            "kind",
+            "spellId",
+            "label",
+            "cost",
+            "value",
+            "delta",
+            "max",
+            "active",
+            "reason",
+          ];
+          return [
+            fields.join(","),
+            ...events.map((e) => fields.map((k) => csvCell(e[k])).join(",")),
+          ].join("\r\n");
+        }
+        const contexts = [
+          "target",
+          "build",
+          "character",
+          "rotation",
+          "buffs",
+          "durationRule",
+        ];
+        const objectives = ["damagePerSecond", "castsPer1000Mana"];
+        function stats(v, path) {
+          object(v, path);
+          const names = Object.keys(v);
+          if (!names.length || names.length > 32)
+            fail(path, "provide 1–32 stats");
+          for (const k of names) {
+            string(k, 40, path + ".name");
+            if (!/^[a-zA-Z][a-zA-Z0-9 _-]*$/u.test(k))
+              fail(path, "invalid stat name");
+            number(v[k], -1e9, 1e9, path + "." + k);
+          }
+          return v;
+        }
+        function context(v, path) {
+          keys(v, contexts, [], path);
+          for (const k of contexts) string(v[k], 128, path + "." + k);
+          return contexts.map((k) => v[k]).join("\u0000");
+        }
+        function objectiveValue(t, objective, path) {
+          number(t.duration, 0.001, 604800, path + ".duration");
+          if (objective === "damagePerSecond") {
+            number(t.totalDamage, 0, LIMIT.amount, path + ".totalDamage");
+            return t.totalDamage / t.duration;
+          }
+          number(t.castCount, 1, LIMIT.integer, path + ".castCount", true);
+          number(
+            t.manaSpent,
+            Number.MIN_VALUE,
+            LIMIT.amount,
+            path + ".manaSpent",
+          );
+          return (t.castCount * 1000) / t.manaSpent;
+        }
+        function deriveWeights(value) {
+          keys(
+            value,
+            ["format", "schemaVersion", "objective", "trials"],
+            [],
+            "benchmarks",
+          );
+          if (
+            value.format !== "ForeverPulseBenchmarks" ||
+            value.schemaVersion !== 1 ||
+            !objectives.includes(value.objective)
+          )
+            fail("benchmarks", "unsupported format, schema or objective");
+          const pairs = new Map();
+          let commonContext;
+          array(value.trials, 600, "trials").forEach((t, i) => {
+            const p = "trials[" + i + "]";
+            keys(
+              t,
+              [
+                "pairId",
+                "phase",
+                "stat",
+                "stats",
+                "duration",
+                "context",
+                "quality",
+                "conditionsDeclared",
+                ...(value.objective === "damagePerSecond"
+                  ? ["totalDamage"]
+                  : ["castCount", "manaSpent"]),
+              ],
+              [],
+              p,
+            );
+            string(t.pairId, 64, p + ".pairId");
+            if (!["baseline", "variant"].includes(t.phase))
+              fail(p, "invalid phase");
+            string(t.stat, 40, p + ".stat");
+            stats(t.stats, p + ".stats");
+            if (!own(t.stats, t.stat)) fail(p, "changed stat must be declared");
+            const c = context(t.context, p + ".context");
+            if (
+              value.objective === "castsPer1000Mana" &&
+              !t.context.rotation.includes("spell mix:")
+            )
+              fail(
+                p,
+                "mana rotation must explicitly declare spell mix: with identical spell proportions",
+              );
+            if (commonContext === undefined) commonContext = c;
+            else if (commonContext !== c) fail(p, "mixed controlled contexts");
+            if (t.quality !== "complete" || t.conditionsDeclared !== true)
+              fail(
+                p,
+                "complete measurements and declared controlled conditions required",
+              );
+            objectiveValue(t, value.objective, p);
+            const pair = pairs.get(t.pairId) || {};
+            if (pair[t.phase]) fail(p, "duplicate pair phase");
+            pair[t.phase] = t;
+            pairs.set(t.pairId, pair);
+          });
+          const groups = new Map();
+          for (const [id, pair] of pairs) {
+            const a = pair.baseline,
+              b = pair.variant;
+            if (!a || !b) fail("pair " + id, "baseline and variant required");
+            if (a.stat !== b.stat) fail("pair " + id, "changed stat differs");
+            const names = Object.keys(a.stats).sort(),
+              other = Object.keys(b.stats).sort();
+            if (names.join("\u0000") !== other.join("\u0000"))
+              fail("pair " + id, "declared stat sets differ");
+            for (const name of names)
+              if (name !== a.stat && a.stats[name] !== b.stats[name])
+                fail("pair " + id, "more than one stat changed");
+            const delta = b.stats[a.stat] - a.stats[a.stat];
+            if (delta === 0) fail("pair " + id, "zero stat difference");
+            if (
+              Math.abs(a.duration - b.duration) >
+              Math.max(a.duration, b.duration) * 0.01
+            )
+              fail("pair " + id, "durations differ by more than 1%");
+            const weight =
+              (objectiveValue(b, value.objective, "variant") -
+                objectiveValue(a, value.objective, "baseline")) /
+              delta;
+            if (!Number.isFinite(weight))
+              fail("pair " + id, "nonfinite weight");
+            const group = groups.get(a.stat) || [];
+            group.push(weight);
+            groups.set(a.stat, group);
+          }
+          if (!groups.size) fail("benchmarks", "no complete paired trials");
+          const rows = [];
+          for (const [stat, values] of groups) {
+            if (values.length < 3)
+              fail(stat, "at least three controlled replicate pairs required");
+            values.sort((a, b) => a - b);
+            const middle = Math.floor(values.length / 2);
+            rows.push({
+              stat,
+              weight:
+                values.length % 2
+                  ? values[middle]
+                  : (values[middle - 1] + values[middle]) / 2,
+              low: values[0],
+              high: values.at(-1),
+              pairs: values.length,
+            });
+          }
+          return {
+            format: "ForeverPulseWeights",
+            schemaVersion: 1,
+            objective: value.objective,
+            conditions:
+              "User-declared controlled measurements; empirical range, not a confidence interval.",
+            rows: rows.sort((a, b) => a.stat.localeCompare(b.stat)),
+          };
+        }
+        const SLOTS = [
+          "head",
+          "neck",
+          "shoulder",
+          "back",
+          "chest",
+          "wrist",
+          "hands",
+          "waist",
+          "legs",
+          "feet",
+          "finger1",
+          "finger2",
+          "trinket1",
+          "trinket2",
+          "mainhand",
+          "offhand",
+          "ranged",
+        ];
+        function itemSlots(slot) {
+          return slot === "finger"
+            ? ["finger1", "finger2"]
+            : slot === "trinket"
+              ? ["trinket1", "trinket2"]
+              : [slot];
+        }
+        function validateGear(value) {
+          keys(
+            value,
+            ["format", "schemaVersion", "objective", "weights", "items"],
+            [],
+            "gear",
+          );
+          if (
+            value.format !== "ForeverPulseGear" ||
+            value.schemaVersion !== 1 ||
+            !objectives.includes(value.objective)
+          )
+            fail("gear", "unsupported format, schema or objective");
+          stats(value.weights, "weights");
+          const ids = new Set(),
+            configured = new Set(),
+            candidateCounts = new Map(),
+            warnings = [],
+            eligible = [];
+          array(value.items, 100, "items").forEach((item, i) => {
+            const p = "items[" + i + "]";
+            keys(
+              item,
+              ["id", "slot", "stats"],
+              [
+                "name",
+                "uniqueGroup",
+                "twoHanded",
+                "fixedContribution",
+                "unsupportedEffects",
+              ],
+              p,
+            );
+            string(item.id, 64, p + ".id");
+            if (ids.has(item.id)) fail(p, "duplicate candidate ID");
+            ids.add(item.id);
+            if (![...SLOTS, "finger", "trinket"].includes(item.slot))
+              fail(p, "unknown slot");
+            if (own(item, "name")) string(item.name, 128, p + ".name", true);
+            if (own(item, "uniqueGroup"))
+              string(item.uniqueGroup, 64, p + ".uniqueGroup");
+            if (own(item, "twoHanded")) {
+              bool(item.twoHanded, p + ".twoHanded");
+              if (item.twoHanded && item.slot !== "mainhand")
+                fail(p, "only mainhand can be two-handed");
+            }
+            stats(item.stats, p + ".stats");
+            if (own(item, "fixedContribution"))
+              number(
+                item.fixedContribution,
+                -1e9,
+                1e9,
+                p + ".fixedContribution",
+              );
+            if (own(item, "unsupportedEffects"))
+              array(
+                item.unsupportedEffects,
+                16,
+                p + ".unsupportedEffects",
+              ).forEach((v, j) =>
+                string(v, 128, p + ".unsupportedEffects[" + j + "]"),
+              );
+            for (const slot of itemSlots(item.slot)) {
+              configured.add(slot);
+              const count = (candidateCounts.get(slot) || 0) + 1;
+              candidateCounts.set(slot, count);
+              if (count > 10) fail(slot, "more than ten supplied candidates");
+            }
+            if (
+              item.unsupportedEffects?.length &&
+              !own(item, "fixedContribution")
+            ) {
+              warnings.push(
+                (item.name || item.id) +
+                  ": excluded; unsupported effects have no declared contribution.",
+              );
+              return;
+            }
+            const missing = Object.keys(item.stats).filter(
+              (stat) => !own(value.weights, stat),
+            );
+            if (missing.length) {
+              warnings.push(
+                (item.name || item.id) +
+                  ": excluded; missing explicit weight for " +
+                  missing.join(", ") +
+                  ". Supply a deliberate zero to ignore a stat.",
+              );
+              return;
+            }
+            let score = item.fixedContribution || 0;
+            for (const stat of Object.keys(item.stats))
+              score += item.stats[stat] * value.weights[stat];
+            if (!Number.isFinite(score)) fail(p, "nonfinite score");
+            eligible.push({ ...item, score });
+          });
+          if (!configured.size) fail("gear", "provide at least one candidate");
+          const slots = SLOTS.filter((s) => configured.has(s));
+          const options = new Map(
+            slots.map((s) => [
+              s,
+              eligible
+                .filter((item) => itemSlots(item.slot).includes(s))
+                .sort((a, b) => b.score - a.score || a.id.localeCompare(b.id)),
+            ]),
+          );
+          for (const slot of slots)
+            if (options.get(slot).length > 10)
+              fail(slot, "more than ten eligible candidates");
+          const ordered = [...slots].sort((a, b) =>
+            a === "mainhand"
+              ? -1
+              : b === "mainhand"
+                ? 1
+                : a === "offhand"
+                  ? -1
+                  : b === "offhand"
+                    ? 1
+                    : options.get(a).length - options.get(b).length ||
+                      SLOTS.indexOf(a) - SLOTS.indexOf(b),
+          );
+          return {
+            objective: value.objective,
+            weights: value.weights,
+            slots: ordered,
+            options,
+            warnings: [...new Set(warnings)],
+          };
+        }
+        async function optimizeGear(input, config = {}) {
+          const model = validateGear(input);
+          const maxNodes =
+              config.maxNodes === undefined
+                ? 100000
+                : number(config.maxNodes, 1, 100000, "maxNodes", true),
+            yieldEvery =
+              config.yieldEvery === undefined
+                ? 512
+                : number(config.yieldEvery, 1, 4096, "yieldEvery", true);
+          let nodes = 0,
+            complete = true,
+            cancelled = false,
+            bestScore = -Infinity,
+            best = null;
+          const selected = [],
+            used = new Set(),
+            groups = new Set();
+          const upper = new Array(model.slots.length + 1).fill(0);
+          for (let i = model.slots.length - 1; i >= 0; i--) {
+            const options = model.options.get(model.slots[i]);
+            const top = options.length ? options[0].score : -Infinity;
+            upper[i] =
+              upper[i + 1] +
+              (model.slots[i] === "offhand" ? Math.max(0, top) : top);
+          }
+          async function visit(index, score, twoHanded) {
+            if (config.cancelled?.()) {
+              complete = false;
+              cancelled = true;
+              return;
+            }
+            if (nodes >= maxNodes) {
+              complete = false;
+              return;
+            }
+            nodes++;
+            if (nodes % yieldEvery === 0) {
+              config.onProgress?.({
+                nodes,
+                bestScore: Number.isFinite(bestScore) ? bestScore : null,
+              });
+              await new Promise((resolve) => setTimeout(resolve, 0));
+              if (config.cancelled?.()) {
+                complete = false;
+                cancelled = true;
+                return;
+              }
+            }
+            if (index === model.slots.length) {
+              if (score > bestScore) {
+                bestScore = score;
+                best = selected.map((x) => ({ ...x }));
+              }
+              return;
+            }
+            if (best && score + upper[index] <= bestScore) return;
+            const slot = model.slots[index];
+            if (slot === "offhand" && twoHanded) {
+              selected.push({
+                slot,
+                id: null,
+                name: "Empty (two-handed mainhand)",
+                score: 0,
+              });
+              await visit(index + 1, score, twoHanded);
+              selected.pop();
+              return;
+            }
+            for (const item of model.options.get(slot)) {
+              if (
+                used.has(item.id) ||
+                (item.uniqueGroup && groups.has(item.uniqueGroup))
+              )
+                continue;
+              used.add(item.id);
+              if (item.uniqueGroup) groups.add(item.uniqueGroup);
+              selected.push({
+                slot,
+                id: item.id,
+                name: item.name || item.id,
+                score: item.score,
+              });
+              await visit(
+                index + 1,
+                score + item.score,
+                twoHanded || !!item.twoHanded,
+              );
+              selected.pop();
+              used.delete(item.id);
+              if (item.uniqueGroup) groups.delete(item.uniqueGroup);
+              if (!complete) return;
+            }
+          }
+          await visit(0, 0, false);
+          return {
+            format: "ForeverPulseGearResult",
+            schemaVersion: 1,
+            objective: model.objective,
+            complete,
+            cancelled,
+            nodes,
+            score: best ? bestScore : null,
+            items: best || [],
+            configuredSlots: model.slots,
+            warnings: model.warnings,
+            assumptions:
+              "Best among supplied candidates under explicit linear weights and declared fixed contributions. Unconfigured slots and unmodeled effects are not optimized.",
+          };
+        }
+        function sampleLog() {
+          return {
+            format: "ForeverPulseCombatLog",
+            schemaVersion: 1,
+            addonVersion: "synthetic-example",
+            client: {
+              version: "1.60.1",
+              build: "71139",
+              interface: 16001,
+              lua: "Lua 5.1",
+            },
+            sessions: [
+              {
+                id: "synthetic-session-1",
+                duration: 8,
+                summary: {
+                  manaGained: 40,
+                  manaSpent: 100,
+                  fsrSeconds: 5,
+                  castCount: 1,
+                },
+                events: [
+                  {
+                    sequence: 1,
+                    t: 1,
+                    kind: "cast",
+                    spellId: 1,
+                    cost: 100,
+                    label: "Synthetic spell",
+                  },
+                  {
+                    sequence: 2,
+                    t: 1,
+                    kind: "mana",
+                    value: 900,
+                    delta: -100,
+                    max: 1000,
+                  },
+                  { sequence: 3, t: 1, kind: "fsr", active: true },
+                  { sequence: 4, t: 6, kind: "fsr", active: false },
+                  {
+                    sequence: 5,
+                    t: 7,
+                    kind: "mana",
+                    value: 940,
+                    delta: 40,
+                    max: 1000,
+                  },
+                ],
+                quality: { partial: false, omittedEvents: 0, gaps: 0 },
+              },
+            ],
+            assumptions: [
+              "Synthetic inert example, not captured player data.",
+              "Spell cost and negative mana delta can describe the same spend. Do not add them twice.",
+              "No damage or stat-weight observation is present.",
+            ],
+          };
+        }
+        function sampleBenchmarks() {
+          const trials = [];
+          for (let i = 0; i < 3; i++) {
+            const base = {
+              pairId: "synthetic-" + (i + 1),
+              stat: "intellect",
+              duration: 10,
+              context: {
+                target: "Synthetic dummy",
+                build: "71139",
+                character: "Synthetic fixed context",
+                rotation: "Synthetic fixed spell mix",
+                buffs: "Declared unchanged",
+                durationRule: "Fixed 10 seconds",
+              },
+              quality: "complete",
+              conditionsDeclared: true,
+            };
+            trials.push({
+              ...base,
+              phase: "baseline",
+              stats: { intellect: 50, spirit: 30 },
+              totalDamage: 1000,
+            });
+            trials.push({
+              ...base,
+              phase: "variant",
+              stats: { intellect: 60, spirit: 30 },
+              totalDamage: 1000 + [90, 100, 110][i],
+            });
+          }
+          return {
+            format: "ForeverPulseBenchmarks",
+            schemaVersion: 1,
+            objective: "damagePerSecond",
+            trials,
+          };
+        }
+        function sampleGear() {
+          return {
+            format: "ForeverPulseGear",
+            schemaVersion: 1,
+            objective: "damagePerSecond",
+            weights: { intellect: 1, spirit: 0.2 },
+            items: [
+              {
+                id: "synthetic-hood-a",
+                name: "Synthetic Hood A",
+                slot: "head",
+                stats: { intellect: 10, spirit: 5 },
+              },
+              {
+                id: "synthetic-hood-b",
+                name: "Synthetic Hood B",
+                slot: "head",
+                stats: { intellect: 12, spirit: 1 },
+              },
+              {
+                id: "synthetic-staff",
+                name: "Synthetic two-handed staff",
+                slot: "mainhand",
+                stats: { intellect: 20 },
+                twoHanded: true,
+              },
+              {
+                id: "synthetic-wand",
+                name: "Synthetic one-handed weapon",
+                slot: "mainhand",
+                stats: { intellect: 11 },
+              },
+              {
+                id: "synthetic-orb",
+                name: "Synthetic off-hand orb",
+                slot: "offhand",
+                stats: { intellect: 10 },
+              },
+            ],
+          };
+        }
+        const api = {
+          LIMIT,
+          importLog,
+          validateLog,
+          summarizeSession,
+          boundedParse,
+          eventsCSV,
+          deriveWeights,
+          validateGear,
+          optimizeGear,
+          SLOTS,
+          sampleLog,
+          sampleBenchmarks,
+          sampleGear,
+        };
+        if (typeof module === "object" && module.exports) module.exports = api;
+        else globalThis.ForeverPulseOffline = Object.freeze(api);
+      })();
+    </script>
+    <script id="foreverpulse-ui">
+      (() => {
+        "use strict";
+        const api = globalThis.ForeverPulseOffline,
+          $ = (id) => document.getElementById(id);
+        let recording = null,
+          selectedIndex = 0,
+          eventPage = 0,
+          derived = null,
+          gearResult = null,
+          searchToken = null;
+        const pageSize = 12;
+        function el(name, text, attrs = {}) {
+          const node = document.createElement(name);
+          if (text !== undefined) node.textContent = text;
+          for (const [key, value] of Object.entries(attrs))
+            node.setAttribute(key, value);
+          return node;
+        }
+        function message(id, text, error = false) {
+          $(id).textContent = text;
+          $(id).classList.toggle("error", error);
+        }
+        function fmt(n) {
+          return Number.isInteger(n)
+            ? String(n)
+            : Number(n.toFixed(3)).toLocaleString("en-US");
+        }
+        function current() {
+          return recording?.sessions[selectedIndex] || null;
+        }
+        function filtered() {
+          const s = current();
+          return s
+            ? s.events.filter(
+                (e) =>
+                  $("event-filter").value === "all" ||
+                  e.kind === $("event-filter").value,
+              )
+            : [];
+        }
+        function showError(id, error) {
+          message(
+            id,
+            error instanceof Error
+              ? error.message
+              : "The input could not be processed.",
+            true,
+          );
+        }
+        function download(name, text, type) {
+          const url = URL.createObjectURL(new Blob([text], { type }));
+          const link = el("a", undefined, { href: url, download: name });
+          document.body.append(link);
+          link.click();
+          link.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }
+        function svgNode(name, attrs, text) {
+          const node = document.createElementNS(
+            "http://www.w3.org/2000/svg",
+            name,
+          );
+          for (const [k, v] of Object.entries(attrs))
+            node.setAttribute(k, String(v));
+          if (text !== undefined) node.textContent = text;
+          return node;
+        }
+        function renderTimeline(s) {
+          const chart = $("timeline");
+          chart.replaceChildren();
+          if (!s || !s.events.length) {
+            chart.append(
+              svgNode(
+                "text",
+                { x: 20, y: 80, fill: "#bdae93" },
+                s
+                  ? "Detailed observations are unavailable."
+                  : "No recording loaded",
+              ),
+            );
+            return;
+          }
+          const mana = s.events.filter((e) => e.kind === "mana");
+          const duration = Math.max(s.duration, 1),
+            capacity = Math.max(1, ...mana.map((e) => e.max || e.value));
+          const x = (t) => 30 + (t / duration) * 840,
+            y = (v) => 125 - (Math.min(v, capacity) / capacity) * 100;
+          chart.append(
+            svgNode("line", {
+              x1: 30,
+              y1: 130,
+              x2: 870,
+              y2: 130,
+              stroke: "#665c54",
+            }),
+          );
+          let fsrStart = null;
+          for (const e of s.events) {
+            if (e.kind === "gap") {
+              fsrStart = null;
+              chart.append(
+                svgNode("line", {
+                  x1: x(e.t),
+                  y1: 20,
+                  x2: x(e.t),
+                  y2: 125,
+                  stroke: "#fb4934",
+                  "stroke-dasharray": "4 4",
+                }),
+              );
+            } else if (e.kind === "fsr") {
+              if (e.active && fsrStart === null) fsrStart = e.t;
+              else if (!e.active && fsrStart !== null) {
+                chart.append(
+                  svgNode("rect", {
+                    x: x(fsrStart),
+                    y: 20,
+                    width: Math.max(1, x(e.t) - x(fsrStart)),
+                    height: 100,
+                    fill: "#76172a",
+                    opacity: 0.45,
+                  }),
+                );
+                fsrStart = null;
+              }
+            }
+          }
+          if (fsrStart !== null)
+            chart.append(
+              svgNode("rect", {
+                x: x(fsrStart),
+                y: 20,
+                width: Math.max(1, x(s.duration) - x(fsrStart)),
+                height: 100,
+                fill: "#76172a",
+                opacity: 0.45,
+              }),
+            );
+          let segment = [];
+          function drawMana() {
+            if (segment.length)
+              chart.append(
+                svgNode("polyline", {
+                  points: segment
+                    .map((e) => x(e.t) + "," + y(e.value))
+                    .join(" "),
+                  fill: "none",
+                  stroke: "#b8bb26",
+                  "stroke-width": 2,
+                }),
+              );
+            segment = [];
+          }
+          for (const e of s.events) {
+            if (e.kind === "gap") drawMana();
+            else if (e.kind === "mana") segment.push(e);
+          }
+          drawMana();
+          for (const e of s.events)
+            if (e.kind === "cast")
+              chart.append(
+                svgNode("line", {
+                  x1: x(e.t),
+                  y1: 132,
+                  x2: x(e.t),
+                  y2: 142,
+                  stroke: "#fabd2f",
+                  "stroke-width": 2,
+                }),
+              );
+          chart.append(
+            svgNode(
+              "text",
+              { x: 30, y: 156, fill: "#bdae93", "font-size": 12 },
+              "0 s",
+            ),
+          );
+          chart.append(
+            svgNode(
+              "text",
+              {
+                x: 870,
+                y: 156,
+                fill: "#bdae93",
+                "font-size": 12,
+                "text-anchor": "end",
+              },
+              fmt(s.duration) + " s",
+            ),
+          );
+        }
+        function observation(e) {
+          if (e.kind === "cast")
+            return (
+              (e.label || "Spell " + (e.spellId ?? "unknown")) +
+              " · cost " +
+              (e.cost === null ? "unknown" : fmt(e.cost))
+            );
+          if (e.kind === "mana")
+            return (
+              fmt(e.value) +
+              " mana · change " +
+              (e.delta > 0 ? "+" : "") +
+              fmt(e.delta)
+            );
+          if (e.kind === "fsr")
+            return e.active
+              ? "Observed five-second window begins"
+              : "Observed five-second window ends";
+          return "Continuity gap: " + e.reason;
+        }
+        function renderEvents() {
+          const events = filtered();
+          eventPage = Math.max(
+            0,
+            Math.min(
+              eventPage,
+              Math.max(0, Math.ceil(events.length / pageSize) - 1),
+            ),
+          );
+          const body = $("events-body");
+          body.replaceChildren();
+          for (const event of events.slice(
+            eventPage * pageSize,
+            (eventPage + 1) * pageSize,
+          )) {
+            const row = el("tr");
+            row.append(
+              el("td", fmt(event.t) + " s"),
+              el("td", event.kind),
+              el("td", observation(event)),
+            );
+            body.append(row);
+          }
+          if (!events.length) {
+            const row = el("tr");
+            row.append(el("td", "No matching observations.", { colspan: "3" }));
+            body.append(row);
+          }
+          $("events-range").textContent = events.length
+            ? `${eventPage * pageSize + 1}–${Math.min((eventPage + 1) * pageSize, events.length)} of ${events.length}`
+            : "0 events";
+          $("events-prev").disabled = eventPage === 0;
+          $("events-next").disabled =
+            (eventPage + 1) * pageSize >= events.length;
+          $("save-events").disabled = !events.length;
+        }
+        function renderSession() {
+          const s = current();
+          $("session-stats").replaceChildren();
+          $("session-quality").textContent = "No sessions in this recording.";
+          $("timeline-note").textContent = "";
+          if (s) {
+            for (const [label, value] of [
+              ["Mana spent", s.summary.manaSpent],
+              ["Mana gained", s.summary.manaGained],
+              ["Inside FSR (seconds)", s.summary.fsrSeconds],
+              ["Observed casts", s.summary.castCount],
+            ]) {
+              const stat = el("div", undefined, { class: "stat" });
+              stat.append(el("strong", fmt(value)), el("span", label));
+              $("session-stats").append(stat);
+            }
+            $("session-quality").textContent = s.quality.partial
+              ? `Partial recording · ${s.quality.omittedEvents} omitted events · ${s.quality.gaps} gaps`
+              : "Complete observed recording";
+            const pacing = api.summarizeSession(s);
+            $("timeline-note").textContent =
+              "Green: observed mana. Burgundy: observed five-second windows. Marks: casts. " +
+              (pacing.medianCastInterval === null
+                ? "Insufficient consecutive casts for cadence. "
+                : "Observed median cast interval " +
+                  fmt(pacing.medianCastInterval) +
+                  " s; longest " +
+                  fmt(pacing.longestCastInterval) +
+                  " s. ") +
+              (pacing.castsPerMinute === null
+                ? ""
+                : "Accounted casts/min " +
+                  fmt(pacing.castsPerMinute) +
+                  "; net mana/s " +
+                  fmt(pacing.netManaPerSecond) +
+                  ". ") +
+              (pacing.partial
+                ? "Partial observations qualify all rates. "
+                : "") +
+              "Intervals never bridge a recorded gap. Initial FSR state and damage are not inferred.";
+          }
+          renderTimeline(s);
+          renderEvents();
+        }
+        function acceptRecording(text) {
+          const candidate = api.importLog(text);
+          recording = candidate;
+          selectedIndex = 0;
+          eventPage = 0;
+          $("session-select").replaceChildren(
+            ...candidate.sessions.map((s, i) =>
+              el("option", s.id, { value: String(i) }),
+            ),
+          );
+          if (!candidate.sessions.length)
+            $("session-select").append(el("option", "No sessions in export"));
+          $("session-select").disabled = !candidate.sessions.length;
+          $("assumptions").replaceChildren(
+            ...candidate.assumptions.map((s) => el("li", s)),
+          );
+          $("client-info").textContent =
+            `Addon ${candidate.addonVersion} · build ${candidate.client.build ?? "unknown"} · Interface ${candidate.client.interface ?? "unknown"}`;
+          $("save-log").disabled = false;
+          message("import-error", "");
+          message(
+            "import-status",
+            `Validated ${candidate.sessions.length} session(s), ${candidate.sessions.reduce((n, s) => n + s.events.length, 0)} detailed events. Nothing was uploaded.`,
+          );
+          renderSession();
+        }
+        for (const button of document.querySelectorAll("[data-tab]"))
+          button.addEventListener("click", () => {
+            for (const nav of document.querySelectorAll("[data-tab]"))
+              nav.setAttribute("aria-pressed", String(nav === button));
+            for (const section of ["review", "benchmarks", "gear"])
+              $(section).hidden = section !== button.dataset.tab;
+          });
+        $("import-log").addEventListener("click", () => {
+          try {
+            acceptRecording($("log-text").value);
+          } catch (error) {
+            showError("import-error", error);
+          }
+        });
+        $("log-file").addEventListener("change", async (event) => {
+          const file = event.target.files[0];
+          if (!file) return;
+          try {
+            if (file.size > api.LIMIT.bytes)
+              throw new Error("input: file exceeds 2 MiB");
+            acceptRecording(await file.text());
+          } catch (error) {
+            showError("import-error", error);
+          } finally {
+            event.target.value = "";
+          }
+        });
+        $("sample-log").addEventListener("click", () =>
+          acceptRecording(JSON.stringify(api.sampleLog())),
+        );
+        $("save-log").addEventListener("click", () => {
+          if (recording)
+            download(
+              "ForeverPulse-validated-log.json",
+              JSON.stringify(recording, null, 2),
+              "application/json",
+            );
+        });
+        $("session-select").addEventListener("change", () => {
+          selectedIndex = Number($("session-select").value);
+          eventPage = 0;
+          renderSession();
+        });
+        $("event-filter").addEventListener("change", () => {
+          eventPage = 0;
+          renderEvents();
+        });
+        $("events-prev").addEventListener("click", () => {
+          eventPage--;
+          renderEvents();
+        });
+        $("events-next").addEventListener("click", () => {
+          eventPage++;
+          renderEvents();
+        });
+        $("save-events").addEventListener("click", () => {
+          if (current())
+            download(
+              "ForeverPulse-filtered-events.csv",
+              api.eventsCSV(current(), $("event-filter").value),
+              "text/csv;charset=utf-8",
+            );
+        });
+        $("sample-benchmarks").addEventListener("click", () => {
+          $("benchmark-text").value = JSON.stringify(
+            api.sampleBenchmarks(),
+            null,
+            2,
+          );
+          message(
+            "benchmark-status",
+            "Synthetic example loaded. Review the declared conditions, then validate.",
+          );
+        });
+        $("derive-weights").addEventListener("click", () => {
+          try {
+            const candidate = api.deriveWeights(
+              api.boundedParse($("benchmark-text").value),
+            );
+            derived = candidate;
+            $("weights-body").replaceChildren(
+              ...candidate.rows.map((row) => {
+                const tr = el("tr");
+                tr.append(
+                  el("td", row.stat),
+                  el("td", fmt(row.weight)),
+                  el("td", fmt(row.low) + " to " + fmt(row.high)),
+                  el("td", String(row.pairs)),
+                );
+                return tr;
+              }),
+            );
+            message("benchmark-error", "");
+            message(
+              "benchmark-status",
+              `Validated objective: ${candidate.objective}. Conditions remain user-declared.`,
+            );
+            $("save-weights").disabled = false;
+            $("use-weights").disabled = false;
+          } catch (error) {
+            showError("benchmark-error", error);
+          }
+        });
+        $("save-weights").addEventListener("click", () => {
+          if (derived)
+            download(
+              "ForeverPulse-derived-weights.json",
+              JSON.stringify(derived, null, 2),
+              "application/json",
+            );
+        });
+        $("sample-gear").addEventListener("click", () => {
+          $("gear-text").value = JSON.stringify(api.sampleGear(), null, 2);
+        });
+        $("use-weights").addEventListener("click", () => {
+          try {
+            if (!derived) return;
+            const input = api.boundedParse($("gear-text").value);
+            api.validateGear(input);
+            input.objective = derived.objective;
+            input.weights = Object.fromEntries(
+              derived.rows.map((row) => [row.stat, row.weight]),
+            );
+            $("gear-text").value = JSON.stringify(input, null, 2);
+            message(
+              "gear-status",
+              "Derived weights copied into the candidate input. Review all unweighted stats and assumptions before searching.",
+            );
+          } catch (error) {
+            showError("gear-error", error);
+          }
+        });
+        $("search-gear").addEventListener("click", async () => {
+          if (searchToken) searchToken.cancelled = true;
+          const token = { cancelled: false };
+          searchToken = token;
+          $("cancel-search").disabled = false;
+          $("search-gear").disabled = true;
+          try {
+            const input = api.boundedParse($("gear-text").value);
+            api.validateGear(input);
+            message("gear-error", "");
+            message("gear-status", "Searching supplied candidates…");
+            const result = await api.optimizeGear(input, {
+              cancelled: () => token.cancelled,
+              onProgress: (p) => {
+                if (searchToken === token)
+                  message(
+                    "gear-status",
+                    `Visited ${p.nodes} nodes; search remains bounded at 100,000.`,
+                  );
+              },
+            });
+            if (searchToken !== token) return;
+            gearResult = result;
+            $("gear-body").replaceChildren(
+              ...result.items.map((item) => {
+                const tr = el("tr");
+                tr.append(
+                  el("td", item.slot),
+                  el("td", item.name),
+                  el("td", fmt(item.score)),
+                );
+                return tr;
+              }),
+            );
+            $("gear-caption").textContent =
+              `${result.configuredSlots.length} configured slots`;
+            message(
+              "gear-status",
+              result.score === null
+                ? result.complete
+                  ? "No valid set satisfies the supplied constraints."
+                  : "No set found before the search stopped."
+                : `${result.complete ? "Best among supplied candidates" : "Best found; search incomplete"} · score ${fmt(result.score)} · ${result.nodes} nodes${result.cancelled ? " · cancelled" : ""}`,
+            );
+            $("gear-warnings").textContent = [
+              result.assumptions,
+              ...result.warnings,
+            ].join("\n");
+            $("save-gear").disabled = false;
+          } catch (error) {
+            showError("gear-error", error);
+          } finally {
+            if (searchToken === token) {
+              $("cancel-search").disabled = true;
+              $("search-gear").disabled = false;
+              searchToken = null;
+            }
+          }
+        });
+        $("cancel-search").addEventListener("click", () => {
+          if (searchToken) searchToken.cancelled = true;
+        });
+        $("save-gear").addEventListener("click", () => {
+          if (gearResult)
+            download(
+              "ForeverPulse-gear-result.json",
+              JSON.stringify(gearResult, null, 2),
+              "application/json",
+            );
+        });
+      })();
+    </script>
+  </body>
+</html>

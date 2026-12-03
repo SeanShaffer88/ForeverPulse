@@ -1,17 +1,17 @@
 # ForeverPulse
 
-Track your solo fights in WoW: Forever.
+Solo mana pacing and local performance review for WoW: Forever, Interface 16001.
 
-ForeverPulse records each solo combat session: mana gained, mana spent, five-second-rule time, and every spell you cast with its mana cost. It saves your last 100 sessions, so you can look back and compare fights.
+**1.2.0-beta.1** adds a continuous Live Solo Outlook during combat and recovery. Recent Solo Pace estimates time to your reserve under continued observed spending. Stop Spending estimates time to next-pull readiness under observed recovery. Sample counts, timing, partial coverage and learning/paused/unavailable states explain when a forecast is useful. Empirical ranges are conditional observations, not guarantees.
 
-Both windows resize from the bottom-right corner, and a Font slider sets text size from 10 to 18. Sizes and text size are saved. Export any session as plain text, Markdown, or CSV.
+Review paid casts per minute, five-second-rule free time and near-reset spends. Configure local visual reserve, readiness and optional short-runway alerts. Invalid threshold edits leave saved settings intact.
 
-Open it with /fp or /foreverpulse. Use /fp clear to wipe saved sessions.
+Keep 100 solo session summaries and page through historical spell counts and accounted mana. Costs unavailable from the API remain unknown. Detailed local events cover the newest 16 sessions, capped at 512 per session; omissions and gaps mark partial recordings. Export plain text, Markdown, CSV or JSON, then copy manually with Ctrl+C.
 
-WoW Forever does not let addons read combat-log events, so damage per spell, output-per-mana, and wand uptime are shown as unavailable — never guessed.
+Open the bundled **ForeverPulse-Offline.html** in a browser to inspect local JSON recordings, filter events and save results. Controlled, manually stored dummy benchmarks can produce conditional stat weights for measured DPS or casts per 1,000 mana. At least three matched baseline/variant pairs are required per stat. Candidate gear search uses explicit weights, supported constraints and declared effect assumptions; incomplete searches are identified. These estimates do not establish universally optimal gear.
 
-For WoW Forever, interface 16001.
+Both addon windows resize, and a saved Font slider supports sizes 10–18. Open with `/fp` or `/foreverpulse`; `/fp clear` asks for confirmation before deleting sessions.
 
-## 1.1.1-beta.2 beta
+WoW: Forever restricts damage-log access. Local records contain readable mana and cast observations; damage, output-per-mana and wand uptime remain unavailable. API guards, operation boundaries and bounded fixed-code diagnostics contain recoverable failures without a promise of error-free combat. No external server, telemetry, gameplay automation or executable SavedVariables import is used.
 
-The beta fixes save the solo prefix when joining a party or raid and restart with a fresh mana baseline after leaving during combat. The tracker gains separate spell paging, and the export body follows the Font slider. Offline semantic mocks do not establish live-client compatibility.
+See [offline formats and assumptions](docs/OFFLINE.md) and [verification evidence](docs/VERIFICATION.md) for supported inputs, actual checks and remaining live-client qualification.
