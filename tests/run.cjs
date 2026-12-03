@@ -11,12 +11,31 @@ for (const name of loadOrder) {
   console.log(`Lua 5.1 grammar PASS: ${name}`);
 }
 const {lua, lauxlib, lualib, to_luastring, to_jsstring} = require('fengari');
-for (const suite of ['regression.lua', 'core-analysis.lua', 'ui-analysis.lua']) {
+// Shared inert cross-runtime cases exercise Lua and browser cadence summaries.
+const cadenceFixtures = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'offline', 'cadence-v2.json'), 'utf8'));
+function pushFixture(state, value) {
+  if (value === null) lua.lua_pushnil(state);
+  else if (typeof value === 'number') lua.lua_pushnumber(state, value);
+  else if (typeof value === 'boolean') lua.lua_pushboolean(state, value);
+  else if (typeof value === 'string') lua.lua_pushstring(state, to_luastring(value));
+  else if (Array.isArray(value)) {
+    lua.lua_newtable(state);
+    value.forEach((item, index) => { pushFixture(state, item); lua.lua_rawseti(state, -2, index + 1); });
+  } else if (value && typeof value === 'object') {
+    lua.lua_newtable(state);
+    for (const [key, item] of Object.entries(value)) {
+      pushFixture(state, item); lua.lua_setfield(state, -2, to_luastring(key));
+    }
+  } else throw new TypeError('Unsupported inert fixture value');
+}
+for (const suite of ['regression.lua', 'core-analysis.lua', 'ui-analysis.lua', 'ui-presentation.lua']) {
   const state = lauxlib.luaL_newstate();
   lualib.luaL_openlibs(state);
   // Fengari runs Lua 5.3; the target Lua 5.1 runtime provides this global.
   const compatibility = lauxlib.luaL_dostring(state, to_luastring("unpack = table.unpack"));
   if (compatibility !== lua.LUA_OK) throw new Error("Cannot initialize Lua 5.1 unpack compatibility");
+  pushFixture(state, cadenceFixtures);
+  lua.lua_setglobal(state, to_luastring('CADENCE_FIXTURES'));
   lua.lua_newtable(state);
   for (const [index, value] of [addon, path.join(__dirname, 'fixtures')].entries()) {
     lua.lua_pushstring(state, to_luastring(value.replaceAll('\\', '/')));

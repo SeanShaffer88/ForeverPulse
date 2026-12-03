@@ -1,5 +1,16 @@
 # ForeverPulse Changelog
 
+## 1.3.0-beta.1 — 2026-12-03
+
+- Preserve independent session cast capture and cadence when mana is unreadable. CASTS ONLY distinguishes useful cast tracking from paused resource forecasts.
+- Show active-session count, full-duration casts/minute and sampled median/longest intervals; identify historical session selection and clear stale live cadence without an active session.
+- Track cast, cost, mana and FSR capability provenance independently. Coalesce repeated failure transitions; resource failures do not erase eligible casts or force cast-chain gaps.
+- Keep declared spell costs separate from actual observed resource spending. Unknown costs remain unknown; partial amounts are observed-only; complete coverage is required for full-session resource rates and FSR percent.
+- Export schema 2 with nullable resource summaries and scoped gaps. Preserve old stored values and accept schema 1 as legacy/unqualified evidence.
+- Share inert cadence fixtures between Lua and offline summaries. Reject incomplete required resource evidence in resource-derived offline benchmarks.
+- Retain bounded logs, quiet visual alerts, standalone local review, native font/resize fixes and existing constraints on theorycrafting. No HUD, sound, practice engine or gameplay automation is added.
+- Source regressions, offline/browser review and scoped native UI/keyboard checks passed. A fresh user fight and final release-artifact qualification remain pending; see docs/VERIFICATION.md.
+
 ## 1.2.0-beta.1 — 2026-12-03
 
 - Add guarded API, tracking, UI and export boundaries with bounded fixed-code diagnostics. Restricted or missing observations produce gaps and partial quality instead of fabricated data.

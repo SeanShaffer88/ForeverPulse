@@ -2,11 +2,12 @@
 ## Title: ForeverPulse
 ## Notes: Track solo combat mana, recent solo pace and observed recovery.
 ## Author: Malikor
-## Version: 1.2.0-beta.1
+## Version: 1.3.0-beta.1
 ## SavedVariables: ForeverPulseDB
 
 Safety.lua
 Data.lua
 Analytics.lua
 Core.lua
+UIPresentation.lua
 UI.lua

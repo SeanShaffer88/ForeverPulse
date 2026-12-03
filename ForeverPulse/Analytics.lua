@@ -184,3 +184,56 @@ function Model:Snapshot(now, settings)
     end
     return snapshot
 end
+
+
+-- Pure session cadence: resource-only gaps never erase a readable cast chain.
+function Analytics.SummarizeCadence(session)
+    local result={scope="session",state="learning",reason="no-active-session",sessionId=nil,
+        castCount=0,duration=0,castsPerMinute=nil,intervalCount=0,medianInterval=nil,longestInterval=nil,partial=false}
+    if type(session)~="table" then return result end
+    local summary=type(session.summary)=="table" and session.summary or session
+    local duration,count=session.duration,summary.castCount
+    if not Finite(duration) or duration<0 or duration>604800 or not Finite(count) or count<0 or count>2147483647 or count~=math.floor(count) then
+        result.state,result.reason,result.partial="unavailable","invalid-data",true;return result
+    end
+    result.duration,result.castCount=duration,count
+    if type(session.id)=="string" and #session.id<=64 then result.sessionId=session.id end
+    local quality=type(session.quality)=="table" and session.quality or {}
+    local capture=type(session.capture)=="table" and session.capture or (type(quality.capture)=="table" and quality.capture or {})
+    result.partial=capture.casts~="complete" or (Finite(quality.omittedEvents) and quality.omittedEvents>0) or false
+    local intervals,previous,recorded,tailGap={},nil,0,nil
+    local events=type(session.events)=="table" and session.events or {}
+    for i=1,math.min(#events,512) do
+        local event=events[i]
+        if type(event)~="table" then previous=nil;result.partial=true
+        elseif event.kind=="gap" and event.scope~="mana" then
+            previous=nil;result.partial=true;tailGap=type(event.reason)=="string" and event.reason or "context-reset"
+        elseif event.kind=="cast" then
+            local at=event.t
+            if Finite(at) and at>=0 and at<=duration and (previous==nil or at>=previous) then
+                recorded=recorded+1
+                if previous~=nil then intervals[#intervals+1]=at-previous end
+                previous,tailGap=at,nil
+            else previous=nil;result.partial=true end
+        end
+    end
+    if recorded<count then result.partial=true end
+    result.intervalCount=#intervals
+    if #intervals>0 then
+        table.sort(intervals)
+        local middle=math.floor((#intervals+1)/2)
+        result.medianInterval=#intervals%2==1 and intervals[middle] or (intervals[middle]+intervals[middle+1])/2
+        result.longestInterval=intervals[#intervals]
+    end
+    if duration>0 then
+        local rate=count*60/duration
+        if Finite(rate) then result.castsPerMinute=rate end
+    end
+    if tailGap then result.state,result.reason="paused",tailGap
+    elseif capture.casts=="unavailable" and count==0 then result.state,result.reason="unavailable","no-readable-casts"
+    elseif duration==0 then result.reason="zero-duration"
+    elseif count==0 then result.reason="no-casts"
+    elseif result.castsPerMinute then result.state,result.reason="ready",nil
+    else result.state,result.reason="unavailable","invalid-data" end
+    return result
+end

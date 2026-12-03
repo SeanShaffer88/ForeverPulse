@@ -1,0 +1,784 @@
+{
+  "cases": [
+    {
+      "session": {
+        "duration": 10,
+        "summary": {
+          "castCount": 3,
+          "unknownCostCasts": 1,
+          "knownSpellCostTotal": 120,
+          "fsrSeconds": null,
+          "manaGained": null,
+          "manaSpent": null
+        },
+        "id": "synthetic-casts-only",
+        "quality": {
+          "partial": true,
+          "capture": {
+            "fsr": "unavailable",
+            "costs": "partial",
+            "casts": "complete",
+            "mana": "unavailable"
+          },
+          "gaps": 1,
+          "omittedEvents": 0
+        },
+        "events": [
+          {
+            "sequence": 1,
+            "spellId": 1,
+            "cost": 60,
+            "t": 1,
+            "kind": "cast"
+          },
+          {
+            "scope": "mana",
+            "reason": "restricted",
+            "sequence": 2,
+            "t": 2,
+            "kind": "gap"
+          },
+          {
+            "sequence": 3,
+            "spellId": 1,
+            "cost": null,
+            "t": 3,
+            "kind": "cast"
+          },
+          {
+            "sequence": 4,
+            "spellId": 1,
+            "cost": 60,
+            "t": 6,
+            "kind": "cast"
+          }
+        ]
+      },
+      "name": "casts-only-mana-gap-keeps-chain",
+      "expected": {
+        "castCount": 3,
+        "medianInterval": 2.5,
+        "castsPerMinute": 18,
+        "duration": 10,
+        "longestInterval": 3,
+        "intervalCount": 2,
+        "partial": false
+      }
+    },
+    {
+      "session": {
+        "quality": {
+          "partial": true,
+          "capture": {
+            "fsr": "partial",
+            "costs": "partial",
+            "casts": "complete",
+            "mana": "partial"
+          },
+          "gaps": 1,
+          "omittedEvents": 0
+        },
+        "events": [
+          {
+            "sequence": 1,
+            "spellId": 1,
+            "cost": 60,
+            "t": 1,
+            "kind": "cast"
+          },
+          {
+            "scope": "mana",
+            "reason": "restricted",
+            "sequence": 2,
+            "t": 2,
+            "kind": "gap"
+          },
+          {
+            "sequence": 3,
+            "spellId": 1,
+            "cost": null,
+            "t": 3,
+            "kind": "cast"
+          },
+          {
+            "sequence": 4,
+            "spellId": 1,
+            "cost": 60,
+            "t": 6,
+            "kind": "cast"
+          }
+        ],
+        "summary": {
+          "castCount": 3,
+          "unknownCostCasts": 1,
+          "knownSpellCostTotal": 120,
+          "fsrSeconds": 2,
+          "manaGained": 20,
+          "manaSpent": 30
+        },
+        "duration": 10,
+        "id": "synthetic-partial-readable"
+      },
+      "name": "partial-readable-no-resource-rate",
+      "expected": {
+        "castCount": 3,
+        "medianInterval": 2.5,
+        "castsPerMinute": 18,
+        "duration": 10,
+        "longestInterval": 3,
+        "intervalCount": 2,
+        "partial": false
+      }
+    },
+    {
+      "session": {
+        "quality": {
+          "partial": false,
+          "capture": {
+            "fsr": "complete",
+            "costs": "complete",
+            "casts": "complete",
+            "mana": "complete"
+          },
+          "gaps": 0,
+          "omittedEvents": 0
+        },
+        "events": [
+          {
+            "sequence": 1,
+            "spellId": 1,
+            "cost": 60,
+            "t": 1,
+            "kind": "cast"
+          },
+          {
+            "sequence": 2,
+            "t": 3,
+            "cost": 60,
+            "spellId": 1,
+            "kind": "cast"
+          },
+          {
+            "sequence": 3,
+            "t": 6,
+            "cost": 60,
+            "spellId": 1,
+            "kind": "cast"
+          }
+        ],
+        "summary": {
+          "castCount": 3,
+          "unknownCostCasts": 0,
+          "knownSpellCostTotal": 180,
+          "fsrSeconds": 5,
+          "manaGained": 20,
+          "manaSpent": 180
+        },
+        "duration": 10,
+        "id": "synthetic-complete-readable"
+      },
+      "name": "complete-readable",
+      "expected": {
+        "castCount": 3,
+        "medianInterval": 2.5,
+        "castsPerMinute": 18,
+        "duration": 10,
+        "longestInterval": 3,
+        "intervalCount": 2,
+        "partial": false
+      }
+    },
+    {
+      "session": {
+        "quality": {
+          "partial": true,
+          "capture": {
+            "fsr": "unavailable",
+            "costs": "partial",
+            "casts": "partial",
+            "mana": "unavailable"
+          },
+          "gaps": 1,
+          "omittedEvents": 0
+        },
+        "events": [
+          {
+            "sequence": 1,
+            "t": 1,
+            "cost": null,
+            "spellId": null,
+            "kind": "cast"
+          },
+          {
+            "scope": "mana",
+            "reason": "restricted",
+            "sequence": 2,
+            "t": 2,
+            "kind": "gap"
+          },
+          {
+            "sequence": 3,
+            "spellId": 1,
+            "cost": null,
+            "t": 3,
+            "kind": "cast"
+          },
+          {
+            "sequence": 4,
+            "spellId": 1,
+            "cost": 60,
+            "t": 6,
+            "kind": "cast"
+          }
+        ],
+        "summary": {
+          "castCount": 3,
+          "unknownCostCasts": 2,
+          "knownSpellCostTotal": 60,
+          "fsrSeconds": null,
+          "manaGained": null,
+          "manaSpent": null
+        },
+        "duration": 10,
+        "id": "synthetic-anonymous"
+      },
+      "name": "anonymous-cast-preserves-intervals",
+      "expected": {
+        "castCount": 3,
+        "medianInterval": 2.5,
+        "castsPerMinute": 18,
+        "duration": 10,
+        "longestInterval": 3,
+        "intervalCount": 2,
+        "partial": true
+      }
+    },
+    {
+      "session": {
+        "quality": {
+          "partial": true,
+          "capture": {
+            "fsr": "unavailable",
+            "costs": "partial",
+            "casts": "partial",
+            "mana": "unavailable"
+          },
+          "gaps": 1,
+          "omittedEvents": 0
+        },
+        "events": [
+          {
+            "sequence": 1,
+            "t": 1,
+            "cost": 60,
+            "spellId": 1,
+            "kind": "cast"
+          },
+          {
+            "sequence": 2,
+            "t": 3,
+            "cost": null,
+            "spellId": 1,
+            "kind": "cast"
+          },
+          {
+            "sequence": 3,
+            "reason": "restricted",
+            "t": 4,
+            "scope": "casts",
+            "kind": "gap"
+          },
+          {
+            "sequence": 4,
+            "t": 6,
+            "cost": 60,
+            "spellId": 1,
+            "kind": "cast"
+          }
+        ],
+        "summary": {
+          "castCount": 3,
+          "unknownCostCasts": 1,
+          "knownSpellCostTotal": 120,
+          "fsrSeconds": null,
+          "manaGained": null,
+          "manaSpent": null
+        },
+        "duration": 10,
+        "id": "synthetic-cast-interruption"
+      },
+      "name": "cast-gap-breaks-chain",
+      "expected": {
+        "castCount": 3,
+        "medianInterval": 2,
+        "castsPerMinute": 18,
+        "duration": 10,
+        "longestInterval": 2,
+        "intervalCount": 1,
+        "partial": true
+      }
+    },
+    {
+      "session": {
+        "quality": {
+          "partial": true,
+          "capture": {
+            "fsr": "unavailable",
+            "costs": "partial",
+            "casts": "complete",
+            "mana": "unavailable"
+          },
+          "gaps": 1,
+          "omittedEvents": 0
+        },
+        "events": [
+          {
+            "sequence": 1,
+            "spellId": 1,
+            "cost": 60,
+            "t": 1,
+            "kind": "cast"
+          },
+          {
+            "sequence": 2,
+            "reason": "restricted",
+            "t": 1,
+            "scope": "mana",
+            "kind": "gap"
+          },
+          {
+            "sequence": 3,
+            "t": 1,
+            "cost": null,
+            "spellId": 1,
+            "kind": "cast"
+          },
+          {
+            "sequence": 4,
+            "spellId": 1,
+            "cost": 60,
+            "t": 6,
+            "kind": "cast"
+          }
+        ],
+        "summary": {
+          "castCount": 3,
+          "unknownCostCasts": 1,
+          "knownSpellCostTotal": 120,
+          "fsrSeconds": null,
+          "manaGained": null,
+          "manaSpent": null
+        },
+        "duration": 10,
+        "id": "synthetic-equal-time"
+      },
+      "name": "equal-time-zero-interval",
+      "expected": {
+        "castCount": 3,
+        "medianInterval": 2.5,
+        "castsPerMinute": 18,
+        "duration": 10,
+        "longestInterval": 5,
+        "intervalCount": 2,
+        "partial": false
+      }
+    },
+    {
+      "session": {
+        "quality": {
+          "partial": true,
+          "capture": {
+            "fsr": "unavailable",
+            "costs": "partial",
+            "casts": "complete",
+            "mana": "unavailable"
+          },
+          "gaps": 1,
+          "omittedEvents": 2
+        },
+        "events": [
+          {
+            "sequence": 1,
+            "spellId": 1,
+            "cost": 60,
+            "t": 1,
+            "kind": "cast"
+          },
+          {
+            "scope": "mana",
+            "reason": "restricted",
+            "sequence": 2,
+            "t": 2,
+            "kind": "gap"
+          },
+          {
+            "sequence": 3,
+            "spellId": 1,
+            "cost": null,
+            "t": 3,
+            "kind": "cast"
+          },
+          {
+            "sequence": 4,
+            "spellId": 1,
+            "cost": 60,
+            "t": 6,
+            "kind": "cast"
+          }
+        ],
+        "summary": {
+          "castCount": 5,
+          "unknownCostCasts": 3,
+          "knownSpellCostTotal": 120,
+          "fsrSeconds": null,
+          "manaGained": null,
+          "manaSpent": null
+        },
+        "duration": 10,
+        "id": "synthetic-overflow"
+      },
+      "name": "overflow-aggregate-versus-detail",
+      "expected": {
+        "castCount": 5,
+        "medianInterval": 2.5,
+        "castsPerMinute": 30,
+        "duration": 10,
+        "longestInterval": 3,
+        "intervalCount": 2,
+        "partial": true
+      }
+    },
+    {
+      "session": {
+        "quality": {
+          "partial": true,
+          "capture": {
+            "fsr": "unavailable",
+            "costs": "complete",
+            "casts": "complete",
+            "mana": "unavailable"
+          },
+          "gaps": 0,
+          "omittedEvents": 0
+        },
+        "events": [],
+        "summary": {
+          "castCount": 0,
+          "unknownCostCasts": 0,
+          "knownSpellCostTotal": 0,
+          "fsrSeconds": null,
+          "manaGained": null,
+          "manaSpent": null
+        },
+        "duration": 0,
+        "id": "synthetic-zero-duration"
+      },
+      "name": "zero-duration",
+      "expected": {
+        "castCount": 0,
+        "medianInterval": null,
+        "castsPerMinute": null,
+        "duration": 0,
+        "longestInterval": null,
+        "intervalCount": 0,
+        "partial": false
+      }
+    },
+    {
+      "session": {
+        "quality": {
+          "partial": true,
+          "capture": {
+            "fsr": "legacy",
+            "costs": "legacy",
+            "casts": "legacy",
+            "mana": "legacy"
+          },
+          "gaps": 1,
+          "omittedEvents": 0
+        },
+        "events": [
+          {
+            "sequence": 1,
+            "spellId": 1,
+            "cost": 60,
+            "t": 1,
+            "kind": "cast"
+          },
+          {
+            "scope": "mana",
+            "reason": "restricted",
+            "sequence": 2,
+            "t": 2,
+            "kind": "gap"
+          },
+          {
+            "sequence": 3,
+            "spellId": 1,
+            "cost": null,
+            "t": 3,
+            "kind": "cast"
+          },
+          {
+            "sequence": 4,
+            "spellId": 1,
+            "cost": 60,
+            "t": 6,
+            "kind": "cast"
+          }
+        ],
+        "summary": {
+          "castCount": 3,
+          "unknownCostCasts": 3,
+          "knownSpellCostTotal": 0,
+          "fsrSeconds": null,
+          "manaGained": null,
+          "manaSpent": null
+        },
+        "duration": 10,
+        "id": "synthetic-legacy"
+      },
+      "name": "legacy-provenance",
+      "expected": {
+        "castCount": 3,
+        "medianInterval": 2.5,
+        "castsPerMinute": 18,
+        "duration": 10,
+        "longestInterval": 3,
+        "intervalCount": 2,
+        "partial": true
+      }
+    },
+    {
+      "session": {
+        "quality": {
+          "partial": true,
+          "capture": {
+            "fsr": "unavailable",
+            "costs": "partial",
+            "casts": "partial",
+            "mana": "unavailable"
+          },
+          "gaps": 1,
+          "omittedEvents": 0
+        },
+        "events": [
+          {
+            "sequence": 1,
+            "t": 1,
+            "cost": 60,
+            "spellId": 1,
+            "kind": "cast"
+          },
+          {
+            "sequence": 2,
+            "t": 3,
+            "cost": null,
+            "spellId": 1,
+            "kind": "cast"
+          },
+          {
+            "sequence": 3,
+            "reason": "restricted",
+            "t": 4,
+            "scope": "clock",
+            "kind": "gap"
+          },
+          {
+            "sequence": 4,
+            "t": 6,
+            "cost": 60,
+            "spellId": 1,
+            "kind": "cast"
+          }
+        ],
+        "summary": {
+          "castCount": 3,
+          "unknownCostCasts": 1,
+          "knownSpellCostTotal": 120,
+          "fsrSeconds": null,
+          "manaGained": null,
+          "manaSpent": null
+        },
+        "duration": 10,
+        "id": "synthetic-clock-interruption"
+      },
+      "name": "clock-gap-breaks-chain",
+      "expected": {
+        "castCount": 3,
+        "medianInterval": 2,
+        "castsPerMinute": 18,
+        "duration": 10,
+        "longestInterval": 2,
+        "intervalCount": 1,
+        "partial": true
+      }
+    },
+    {
+      "session": {
+        "quality": {
+          "partial": true,
+          "capture": {
+            "fsr": "unavailable",
+            "costs": "partial",
+            "casts": "partial",
+            "mana": "unavailable"
+          },
+          "gaps": 1,
+          "omittedEvents": 0
+        },
+        "events": [
+          {
+            "sequence": 1,
+            "t": 1,
+            "cost": 60,
+            "spellId": 1,
+            "kind": "cast"
+          },
+          {
+            "sequence": 2,
+            "t": 3,
+            "cost": null,
+            "spellId": 1,
+            "kind": "cast"
+          },
+          {
+            "sequence": 3,
+            "reason": "restricted",
+            "t": 4,
+            "scope": "context",
+            "kind": "gap"
+          },
+          {
+            "sequence": 4,
+            "t": 6,
+            "cost": 60,
+            "spellId": 1,
+            "kind": "cast"
+          }
+        ],
+        "summary": {
+          "castCount": 3,
+          "unknownCostCasts": 1,
+          "knownSpellCostTotal": 120,
+          "fsrSeconds": null,
+          "manaGained": null,
+          "manaSpent": null
+        },
+        "duration": 10,
+        "id": "synthetic-context-interruption"
+      },
+      "name": "context-gap-breaks-chain",
+      "expected": {
+        "castCount": 3,
+        "medianInterval": 2,
+        "castsPerMinute": 18,
+        "duration": 10,
+        "longestInterval": 2,
+        "intervalCount": 1,
+        "partial": true
+      }
+    },
+    {
+      "session": {
+        "quality": {
+          "partial": true,
+          "capture": {
+            "fsr": "unavailable",
+            "costs": "partial",
+            "casts": "complete",
+            "mana": "unavailable"
+          },
+          "gaps": 1,
+          "omittedEvents": 0
+        },
+        "events": [
+          {
+            "sequence": 1,
+            "t": 1,
+            "cost": 60,
+            "spellId": 1,
+            "kind": "cast"
+          },
+          {
+            "sequence": 2,
+            "t": 3,
+            "cost": null,
+            "spellId": 1,
+            "kind": "cast"
+          },
+          {
+            "sequence": 3,
+            "reason": "restricted",
+            "t": 4,
+            "scope": "detail",
+            "kind": "gap"
+          },
+          {
+            "sequence": 4,
+            "t": 6,
+            "cost": 60,
+            "spellId": 1,
+            "kind": "cast"
+          }
+        ],
+        "summary": {
+          "castCount": 3,
+          "unknownCostCasts": 1,
+          "knownSpellCostTotal": 120,
+          "fsrSeconds": null,
+          "manaGained": null,
+          "manaSpent": null
+        },
+        "duration": 10,
+        "id": "synthetic-detail-interruption"
+      },
+      "name": "detail-gap-breaks-chain",
+      "expected": {
+        "castCount": 3,
+        "medianInterval": 2,
+        "castsPerMinute": 18,
+        "duration": 10,
+        "longestInterval": 2,
+        "intervalCount": 1,
+        "partial": true
+      }
+    },
+    {
+      "session": {
+        "duration": 10,
+        "summary": {
+          "castCount": 3,
+          "unknownCostCasts": 1,
+          "knownSpellCostTotal": 120,
+          "fsrSeconds": null,
+          "manaGained": null,
+          "manaSpent": null
+        },
+        "id": "synthetic-aggregate-only",
+        "quality": {
+          "partial": true,
+          "capture": {
+            "fsr": "unavailable",
+            "costs": "partial",
+            "casts": "complete",
+            "mana": "unavailable"
+          },
+          "gaps": 1,
+          "omittedEvents": 3
+        },
+        "events": []
+      },
+      "name": "aggregate-only-cadence-detail",
+      "expected": {
+        "castCount": 3,
+        "medianInterval": null,
+        "castsPerMinute": 18,
+        "duration": 10,
+        "longestInterval": null,
+        "intervalCount": 0,
+        "partial": true
+      }
+    }
+  ]
+}

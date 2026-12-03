@@ -4,9 +4,13 @@ Open `tools/offline/ForeverPulse-Offline.html` in a current desktop browser. The
 
 ## Combat review
 
-The importer implements [combat-log schema version 1](COMBAT-LOG-SCHEMA.md), including the 2 MiB UTF-8 bound, depth 16, 100 sessions, 8,192 total detailed events, 512 events per session, strict keys/enums, finite values, ordering and quality constraints. Unsupported formats fail visibly. There is no Lua interpreter or executable import.
+The importer explicitly accepts [combat-log schema version 1](COMBAT-LOG-SCHEMA.md) and [version 2](COMBAT-LOG-SCHEMA-2.md), including the 2 MiB UTF-8 bound, depth 16, 100 sessions, 8,192 total detailed events, 512 events per session, strict keys/enums, finite values, ordering and quality constraints. Unsupported formats fail visibly. There is no Lua interpreter or executable import.
 
-Review observed mana, cast marks, five-second windows, aggregate mana gained/spent, time inside the five-second rule and cast count. The reviewer also reports observed median/longest cast intervals, accounted casts/minute and net mana/second. Cast intervals and mana lines never bridge recorded continuity gaps. The reviewer cannot establish unrecorded initial state or completeness beyond the export's declared quality. Partial recordings qualify rates; aggregate-only history has insufficient cadence detail. Cost and a negative mana delta may describe the same spend and are never added together as independent resource loss. No damage, DPS or causal stat weights are inferred from these records.
+Review observed mana, cast marks, five-second windows, aggregate mana gained/spent, time inside the five-second rule and cast count. Independent cadence reports the full-session cast rate and sampled median/longest intervals. Mana-only gaps preserve cast chains; casts/clock/context/detail gaps interrupt them. Zero-time intervals are retained. Aggregate-only or omitted detail is visibly partial. Casts at 1, 3 and 6 seconds in a ten-second session yield 18 casts/minute, median interval 2.5 seconds and longest interval 3 seconds, even with unavailable mana.
+
+Schema 2 shows coverage separately for casts, costs, mana and FSR. Unavailable resources display as unavailable, never zero. Partial numeric resources are labeled observed subtotals; full-session resource rates and FSR percentage require complete coverage. Known declared spell costs and unknown-cost casts are separate from actual resource spending. Schema 1 is visibly legacy/unqualified: original numbers remain readable as stored subtotals, but are not promoted to complete capability coverage or used for full-duration resource rates. Cost and a negative mana delta may describe the same spend and are never added together as independent loss. No damage, DPS or causal stat weights are inferred.
+
+FSR shading is hidden for unavailable/legacy coverage or a null FSR subtotal. Raw FSR events remain inspectable/exportable as unqualified transitions. Partial readable coverage permits only paired recorded windows, qualified in the legend; an open window is extended to session end only with complete FSR coverage.
 
 Filter events by kind, page through detail and save the filtered CSV or validated recording JSON. Text cells beginning with spreadsheet formula characters are prefixed with an apostrophe; numeric negative deltas remain numbers. All imported labels are rendered as literal text. Synthetic examples are marked and contain no captured player data.
 
@@ -33,6 +37,8 @@ All trial contexts must match, including build, target and character setup. With
 
 For mana efficiency, `context.rotation` must explicitly include `spell mix:` and declare fixed spell proportions, for example `spell mix: 70% spell 1, 30% spell 2; unchanged cadence`. Match those proportions, target and conditions across trials. Counts from unrelated rotations do not identify a stat effect. The tool cannot independently prove a player's declaration or detect undeclared equipment, talents, proc, latency or rotation differences. Record those controls honestly in the context, and repeat measurements when conditions change.
 
+Manual benchmark format version 1 remains unchanged. A complete-quality declaration is the player's attestation, not verified addon capability coverage. Combat-log versions 1 and 2 are never accepted as benchmark inputs or converted into weights automatically. Partial trials, missing/null mana and unsupported formats are rejected.
+
 Each pair yields `(variant objective − baseline objective) / (variant stat − baseline stat)`. DPS is manually supplied total damage divided by measured duration. Mana efficiency is casts per 1,000 spent mana. The reported weight is the median paired difference; its empirical range is the smallest to largest paired result, not a confidence interval. Save the derived result or copy weights into the gear form. Weights apply only near the measured context, stat ranges and objective; linear extrapolation can fail at breakpoints or interactions.
 
 ## Candidate gear search
@@ -56,6 +62,8 @@ node --test tests/offline/run.cjs
 `tests/offline/load-engine.cjs` exposes `engine.importLog(text)`, `engine.validateLog(value)`, `engine.summarizeSession(session)`, `engine.deriveWeights(value)`, `engine.validateGear(value)` and `engine.optimizeGear(value, options)` to integration tests. Inputs are ordinary validated objects. `importLog` also applies parsing limits. `optimizeGear` supports `maxNodes` (1–100000), `yieldEvery` (1–4096), `cancelled()` and `onProgress(snapshot)`; its ordinary call defaults to the production bounds. None of these APIs starts background work on import.
 
 Headless integration takes explicit development-only tooling and an installed Chrome executable, uses its own temporary profile and removes that profile after closing. It does not control the user's browser or WoW client:
+
+The web keyboard checks cover native Tab/Shift+Tab focus order between navigation buttons, Enter activation and hidden panels, associated form labels, alert/status roles, visible focus outline and coverage-qualified SVG descriptions. These scoped checks do not establish screen-reader compatibility, assistive-technology behavior or WCAG conformance. There are no custom global key handlers or ARIA tab-pattern emulation.
 
 ```text
 node tests/offline/browser.cjs --playwright ABSOLUTE_PLAYWRIGHT_CORE_DIRECTORY --chrome ABSOLUTE_CHROME_EXE --output ABSOLUTE_EVIDENCE_DIRECTORY

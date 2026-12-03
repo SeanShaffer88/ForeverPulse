@@ -9,6 +9,8 @@ local baseFonts = {}
 local spellPage = 1
 local displayedSession
 local selectedView = "analysis"
+local Native = {body={1,1,1,1}, muted={0.75,0.75,0.75,1}, heading={1,0.82,0,1}}
+local nativeButtonFonts
 
 local function GuardedScript(frame, event, callback)
     frame:SetScript(event, function(...) return NS.RuntimeGuard.Run("ui-render", callback, ...) end)
@@ -21,13 +23,20 @@ local function Text(parent, value, x, y, width, lines)
     text:SetJustifyH("LEFT")
     text:SetWordWrap(true)
     text:SetMaxLines(lines or 2)
-    text:SetTextColor(unpack(NS.Colors.textPrimary))
+    text:SetTextColor(unpack(Native.body))
     text:SetText(value)
     return text
 end
 
+local function ScaleNativeButtonFonts(scale)
+    if not nativeButtonFonts or nativeButtonFonts.scale == scale then return end
+    for _, role in ipairs(nativeButtonFonts) do role.font:SetFont(role.path, role.height * scale, role.flags) end
+    nativeButtonFonts.scale = scale
+end
+
 local function ApplyFontScale(frame, scale)
     if not frame then return end
+    ScaleNativeButtonFonts(scale)
     local isEditBox = frame.GetObjectType and frame:GetObjectType() == "EditBox"
     if isEditBox then
         local path, height, flags = frame:GetFont()
@@ -39,7 +48,7 @@ local function ApplyFontScale(frame, scale)
     end
     if not isEditBox and frame.GetRegions then
         for _, region in ipairs({ frame:GetRegions() }) do
-            if region.GetObjectType and region:GetObjectType() == "FontString" then
+            if region.GetObjectType and region:GetObjectType() == "FontString" and not (frame.nativeButton and region == frame.label) then
                 local path, height, flags = region:GetFont()
                 if path and height then
                     baseFonts[region] = baseFonts[region] or { path = path, height = height, flags = flags }
@@ -87,7 +96,7 @@ local function EnableResize(frame, minWidth, minHeight, widthKey, heightKey, onR
         local length = i * 4
         for step = 0, length - 1 do
             local pixel = grip:CreateTexture(nil, "OVERLAY")
-            pixel:SetColorTexture(unpack(NS.Colors.textMuted))
+            pixel:SetColorTexture(unpack(Native.muted))
             pixel:SetSize(1, 1)
             pixel:SetPoint("BOTTOMLEFT", grip, "BOTTOMRIGHT", -length - 2 + step, 2 + step)
         end
@@ -123,100 +132,56 @@ local function EnableResize(frame, minWidth, minHeight, widthKey, heightKey, onR
     return grip
 end
 
-local function ApplyGruvboxBackdrop(frame, bgColor, borderColor)
-    if not frame.SetBackdrop then
-        Mixin(frame, BackdropTemplateMixin)
-    end
-    frame:SetBackdrop({
-        bgFile = "Interface\\Buttons\\WHITE8X8",
-        edgeFile = "Interface\\Buttons\\WHITE8X8",
-        tile = false,
-        edgeSize = 1,
-        insets = { left = 1, right = 1, top = 1, bottom = 1 },
-    })
-    frame:SetBackdropColor(unpack(bgColor or NS.Colors.bgPrimary))
-    frame:SetBackdropBorderColor(unpack(borderColor or NS.Colors.border))
+-- BACKDROP_DIALOG_32_32, pinned Forever Backdrop.lua: native assets, canonical geometry.
+local function ApplyNativeBackdrop(frame)
+    frame:SetBackdrop({bgFile="Interface\\DialogFrame\\UI-DialogBox-Background",
+        edgeFile="Interface\\DialogFrame\\UI-DialogBox-Border",tile=true,tileEdge=true,tileSize=32,edgeSize=32,
+        insets={left=11,right=12,top=12,bottom=11}})
 end
 
-local function CreateStyledButton(parent, text, width, height, isCrimson)
-    local btn = CreateFrame("Button", nil, parent, "BackdropTemplate")
+local function CreateNativeButton(parent, text, width, height)
+    local btn = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
     btn:SetSize(width, height)
-    local baseBg = isCrimson and NS.Colors.crimson or NS.Colors.bgSecondary
-    local border = isCrimson and NS.Colors.crimsonHi or NS.Colors.border
-    ApplyGruvboxBackdrop(btn, baseBg, border)
-
-    local label = btn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    label:SetPoint("CENTER")
-    label:SetWidth(math.max(24, width - 8))
-    label:SetWordWrap(false)
-    label:SetMaxLines(1)
-    label:SetText(text)
-    label:SetTextColor(unpack(NS.Colors.textPrimary))
-    btn.label = label
-
-    GuardedScript(btn, "OnEnter", function(self)
-        if isCrimson then
-            self:SetBackdropColor(unpack(NS.Colors.crimsonHi))
-        else
-            self:SetBackdropColor(unpack(NS.Colors.bgTertiary))
-            self:SetBackdropBorderColor(unpack(NS.Colors.crimson))
+    -- Three bounded addon-owned roles preserve native colors and state behavior.
+    -- Never mutate shared GameFont objects or scale the owned label a second time.
+    if not nativeButtonFonts then
+        local roles = {{"Normal",btn:GetNormalFontObject()}, {"Highlight",btn:GetHighlightFontObject()}, {"Disabled",btn:GetDisabledFontObject()}}
+        local staged = {}
+        for index, item in ipairs(roles) do
+            local name = "ForeverPulseNativeButton" .. item[1]
+            local font = _G[name] or CreateFont(name)
+            font:CopyFontObject(item[2])
+            local path, height, flags = item[2]:GetFont()
+            staged[index] = {font=font,path=path,height=height,flags=flags}
         end
-    end)
-    GuardedScript(btn, "OnLeave", function(self)
-        self:SetBackdropColor(unpack(baseBg))
-        self:SetBackdropBorderColor(unpack(border))
-    end)
+        nativeButtonFonts = staged
+    end
+    btn:SetNormalFontObject(nativeButtonFonts[1].font)
+    btn:SetHighlightFontObject(nativeButtonFonts[2].font)
+    btn:SetDisabledFontObject(nativeButtonFonts[3].font)
+    btn:SetText(text)
+    local label = btn:GetFontString()
+    label:SetWidth(math.max(24,width-8)); label:SetWordWrap(false); label:SetMaxLines(1)
+    btn.label, btn.nativeButton = label, true
     return btn
 end
 
-local function CreateKPICard(parent, title, width)
-    local card = CreateFrame("Frame", nil, parent, "BackdropTemplate")
-    card:SetSize(width, 54)
-    ApplyGruvboxBackdrop(card, NS.Colors.bgSecondary, NS.Colors.border)
-
-    local accent = card:CreateTexture(nil, "ARTWORK")
-    accent:SetPoint("TOPLEFT", 1, -1)
-    accent:SetPoint("TOPRIGHT", -1, -1)
-    accent:SetHeight(2)
-    accent:SetColorTexture(unpack(NS.Colors.crimson))
-
-    local titleFS = card:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    titleFS:SetPoint("TOPLEFT", 8, -7)
-    titleFS:SetWidth(width - 16)
-    titleFS:SetWordWrap(false)
-    titleFS:SetMaxLines(1)
-    titleFS:SetText(title)
-    titleFS:SetTextColor(unpack(NS.Colors.textMuted))
-    card.titleText = titleFS
-
-    local valFS = card:CreateFontString(nil, "OVERLAY", "GameFontHighlightMedium")
-    valFS:SetPoint("BOTTOMLEFT", 8, 8)
-    valFS:SetWidth(width - 16)
-    valFS:SetWordWrap(false)
-    valFS:SetMaxLines(1)
-    valFS:SetText("--")
-    valFS:SetTextColor(unpack(NS.Colors.textPrimary))
-
-    card.valueText = valFS
-    return card
+local function CreateNativeClose(parent)
+    local btn = CreateFrame("Button", nil, parent, "UIPanelCloseButton")
+    btn:ClearAllPoints(); btn:SetSize(28,28)
+    return btn
 end
 
-local function LayoutSpellColumns(frame, spell, casts, spent, output, efficiency)
-    -- Share the same fixed numeric columns between table headings and every row.
+local function LayoutSpellColumns(frame, spell, casts, cost)
     local right = 8
-    for _, column in ipairs({ { efficiency, 54 }, { output, 90 }, { spent, 74 }, { casts, 54 } }) do
+    for _, column in ipairs({{cost, 128}, {casts, 72}}) do
         local text, width = column[1], column[2]
-        text:ClearAllPoints()
-        text:SetPoint("RIGHT", frame, "RIGHT", -right, 0)
-        text:SetWidth(width)
-        text:SetJustifyH("RIGHT")
-        text:SetWordWrap(false)
-        text:SetMaxLines(1)
-        right = right + width + 6
+        text:ClearAllPoints(); text:SetPoint("RIGHT", frame, "RIGHT", -right, 0)
+        text:SetWidth(width); text:SetJustifyH("RIGHT"); text:SetWordWrap(false); text:SetMaxLines(1)
+        right = right + width + 8
     end
-    spell:ClearAllPoints()
-    spell:SetPoint("LEFT", frame, "LEFT", 8, 0)
-    spell:SetWidth(math.max(80, frame:GetWidth() - right - 16))
+    spell:ClearAllPoints(); spell:SetPoint("LEFT", frame, "LEFT", 8, 0)
+    spell:SetWidth(math.max(100, frame:GetWidth() - right - 16))
 end
 
 local function BuildExportModal()
@@ -234,39 +199,39 @@ local function BuildExportModal()
     EnableResize(exportFrame, 440, 300, "exportWidth", "exportHeight", function()
         if updateExportLayout then updateExportLayout() end
     end)
-    ApplyGruvboxBackdrop(exportFrame, NS.Colors.bgPrimary, NS.Colors.crimson)
+    ApplyNativeBackdrop(exportFrame)
 
     local header = CreateFrame("Frame", nil, exportFrame, "BackdropTemplate")
-    header:SetPoint("TOPLEFT", 1, -1)
-    header:SetPoint("TOPRIGHT", -1, -1)
+    header:SetPoint("TOPLEFT", 12, -8)
+    header:SetPoint("TOPRIGHT", -12, -8)
     header:SetHeight(28)
-    ApplyGruvboxBackdrop(header, NS.Colors.bgSecondary, NS.Colors.border)
 
     local title = header:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     title:SetPoint("LEFT", 10, 0)
     title:SetPoint("RIGHT", header, "RIGHT", -38, 0)
     title:SetWordWrap(false)
     title:SetMaxLines(1)
-    title:SetText("ForeverPulse — Session Export (Ctrl+C)")
-    title:SetTextColor(unpack(NS.Colors.textPrimary))
+    title:SetText("ForeverPulse - Copy (Ctrl+C)")
+    exportFrame.title = title
+    title:SetTextColor(unpack(Native.heading))
 
-    local closeBtn = CreateStyledButton(header, "X", 24, 20, true)
+    local closeBtn = CreateNativeClose(header)
     closeBtn:SetPoint("RIGHT", -4, 0)
     GuardedScript(closeBtn, "OnClick", function() exportFrame:Hide() end)
 
-    local btnPlain = CreateStyledButton(exportFrame, "Plain Text", 105, 24, false)
-    btnPlain:SetPoint("TOPLEFT", 10, -36)
-    local btnMd = CreateStyledButton(exportFrame, "Markdown", 105, 24, false)
+    local btnPlain = CreateNativeButton(exportFrame, "Plain Text", 105, 24, false)
+    btnPlain:SetPoint("TOPLEFT", 14, -42)
+    local btnMd = CreateNativeButton(exportFrame, "Markdown", 105, 24, false)
     btnMd:SetPoint("LEFT", btnPlain, "RIGHT", 6, 0)
-    local btnCsv = CreateStyledButton(exportFrame, "CSV", 76, 24, false)
+    local btnCsv = CreateNativeButton(exportFrame, "CSV", 76, 24, false)
     btnCsv:SetPoint("LEFT", btnMd, "RIGHT", 6, 0)
 
-    local btnJson = CreateStyledButton(exportFrame, "JSON", 76, 24, false)
+    local btnJson = CreateNativeButton(exportFrame, "JSON", 76, 24, false)
     btnJson:SetPoint("LEFT", btnCsv, "RIGHT", 6, 0)
     exportFrame.jsonButton = btnJson
     local scroll = CreateFrame("ScrollFrame", nil, exportFrame, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 12, -66)
-    scroll:SetPoint("BOTTOMRIGHT", -30, 12)
+    scroll:SetPoint("TOPLEFT", 14, -74)
+    scroll:SetPoint("BOTTOMRIGHT", -34, 14)
 
     local editBox = CreateFrame("EditBox", nil, scroll)
     editBox:SetMultiLine(true)
@@ -274,7 +239,7 @@ local function BuildExportModal()
     editBox:SetWidth(520)
     editBox:SetHeight(300)
     editBox:SetAutoFocus(false)
-    editBox:SetTextColor(unpack(NS.Colors.textPrimary))
+    editBox:SetTextColor(unpack(Native.body))
     GuardedScript(editBox, "OnEscapePressed", function() exportFrame:Hide() end)
     scroll:SetScrollChild(editBox)
     exportFrame.editBox = editBox
@@ -297,7 +262,11 @@ local function BuildExportModal()
     local function Populate()
         local session = NS.GetDisplayedSession and NS.GetDisplayedSession()
         local text = ""
-        if exportMode == "offline" then
+        title:SetText(exportMode == "help" and "ForeverPulse - Help" or
+            (exportMode == "diagnostics" and "ForeverPulse - Diagnostics" or "ForeverPulse - Copy (Ctrl+C)"))
+        if exportMode == "help" then
+            text = "ForeverPulse help\n\nOverview shows this fight's observed casts and sampled intervals. Casts/min uses the full fight duration; it is not DPS or rotation advice. No active fight means a fresh empty cadence view. CASTS ONLY means casts continue while mana is unavailable.\n\nSpells: Older/Newer changes the selected fight. Spell cost comes from the spell API. It is not measured mana spent. Known costs use qualified recorded subtotals only; unavailable cost is not free. Older records lack resource coverage provenance. Partial resource values are observed-only. Full-session resource rates and FSR percent require complete coverage. Damage, output-per-mana, per-spell actual spending and wand uptime remain unavailable.\n\nAlerts: Reserve 0-90%; next fight 10-100%, at least 10 points above reserve; time left 5-120 seconds. Alerts are visual only. Tab and Shift+Tab move between fields. Enter saves with the same validation as Save alerts. Escape restores only that field's last saved value and clears focus. Switching panels or hiding clears focus without saving. Unsaved drafts stay editable.\n\nResource times assume recent readable conditions continue; they are not guarantees. Missing or restricted mana pauses resource forecasts and alerts. Copy exports manually with Ctrl+C. Offline Review opens instructions for the standalone local HTML; nothing is uploaded."
+        elseif exportMode == "offline" then
             text = "Offline Review: open ForeverPulse-Offline.html from the release files in your browser. Export JSON here, press Ctrl+C, save it as a local .json file, then import it in Offline Review. All analysis runs locally. No server is required.\n\nSession exports contain bounded local observations rather than a complete damage combat log. Gear and stat comparisons require comparable stored dummy benchmarks."
         elseif exportMode == "diagnostics" then
             local snapshot = NS.GetDiagnosticsSnapshot()
@@ -356,6 +325,111 @@ local function ShowExportModal()
     exportFrame.Populate()
 end
 
+local function BuildOverview(mainFrame)
+    local analysis = CreateFrame("Frame", nil, mainFrame)
+    analysis:SetPoint("TOPLEFT", 10, -72)
+    analysis:SetPoint("BOTTOMRIGHT", -10, 116)
+    analysis.heading = Text(analysis, "No active fight", 0, 0, 530, 1)
+    analysis.cadence = Text(analysis, "", 0, -50, 530, 1)
+    analysis.intervals = Text(analysis, "Enter solo combat to record casts.", 0, -26, 530, 1)
+    analysis.pace = Text(analysis, "Recent Solo Pace", 0, -82, 255, 3)
+    analysis.recovery = Text(analysis, "Stop Spending", 275, -82, 255, 3)
+    analysis.pacing = Text(analysis, "Learning", 0, -148, 530, 1)
+    analysis.quality = Text(analysis, "", 0, -178, 530, 1)
+    analysis.heading:SetTextColor(unpack(Native.heading))
+    mainFrame.analysis = analysis
+    return analysis
+end
+
+local function BuildAlerts(mainFrame)
+    local alerts = CreateFrame("Frame", nil, mainFrame)
+    alerts:SetPoint("TOPLEFT", 10, -72); alerts:SetPoint("BOTTOMRIGHT", -10, 116)
+    Text(alerts, "Local visual alerts - no sounds", 0, 0, 530, 1)
+    local enabled = CreateNativeButton(alerts, "Visual: ON", 162, 28, false)
+    enabled:SetPoint("TOPLEFT", 0, -28)
+    local runwayToggle = CreateNativeButton(alerts, "Time left: OFF", 162, 28, false)
+    runwayToggle:SetPoint("TOPLEFT", 178, -28)
+    local fields, ordered, labels, boxes = {}, {}, {}, {}
+    local definitions = {{"reservePercent", "Reserve (%)", 0, 90}, {"readinessPercent", "Next fight (%)", 10, 100}, {"runwaySeconds", "Time left (sec)", 5, 120}}
+    for index, definition in ipairs(definitions) do
+        local fieldIndex, item = index, definition
+        local x = (fieldIndex - 1) * 178
+        labels[fieldIndex] = Text(alerts, item[2], x, -65, 172, 1)
+        local box = CreateFrame("Frame", nil, alerts, "BackdropTemplate")
+        box:SetPoint("TOPLEFT", x, -93); box:SetSize(162, 28)
+        local input = CreateFrame("EditBox", nil, box, "InputBoxTemplate")
+        input:SetPoint("TOPLEFT", 6, -3); input:SetSize(150, 22)
+        input:SetFontObject("ChatFontNormal"); input:SetAutoFocus(false)
+        input:SetTextColor(unpack(Native.body))
+        fields[item[1]], ordered[fieldIndex], boxes[fieldIndex] = input, input, box
+        GuardedScript(input, "OnEditFocusGained", function()
+            labels[fieldIndex]:SetText("> " .. item[2])
+        end)
+        GuardedScript(input, "OnEditFocusLost", function()
+            labels[fieldIndex]:SetText(item[2])
+        end)
+    end
+    alerts.fields, alerts.inputs, alerts.fieldLabels = fields, ordered, labels
+    alerts.message = Text(alerts, "Saved", 0, -135, 530, 2)
+    Text(alerts, "Next fight must be 10 points above reserve. See Help.", 0, -181, 530, 1)
+    local saved, draft, restoring = NS.GetAlertSettings(), NS.GetAlertSettings(), false
+    local function Changed()
+        if draft.enabled ~= saved.enabled or draft.runwayEnabled ~= saved.runwayEnabled then return true end
+        for _, item in ipairs(definitions) do if fields[item[1]]:GetText() ~= tostring(saved[item[1]]) then return true end end
+        return false
+    end
+    local function DirtyText()
+        if not restoring then alerts.message:SetText(Changed() and "Unsaved changes" or "Saved") end
+    end
+    local function ToggleLabels()
+        enabled:SetText("Visual: " .. (draft.enabled and "ON" or "OFF"))
+        runwayToggle:SetText("Time left: " .. (draft.runwayEnabled and "ON" or "OFF"))
+    end
+    for _, item in ipairs(definitions) do fields[item[1]]:SetText(tostring(saved[item[1]])) end
+    for _, input in ipairs(ordered) do GuardedScript(input, "OnTextChanged", DirtyText) end
+    GuardedScript(enabled, "OnClick", function() draft.enabled = not draft.enabled; ToggleLabels(); DirtyText() end)
+    GuardedScript(runwayToggle, "OnClick", function() draft.runwayEnabled = not draft.runwayEnabled; ToggleLabels(); DirtyText() end)
+    ToggleLabels()
+    local function ErrorAt(index, text)
+        alerts.message:SetText("Not saved: " .. text)
+        if alerts.ClearFocus then alerts.ClearFocus() end
+        NS.RuntimeGuard.Run("ui-render", function() ordered[index]:SetFocus() end)
+    end
+    local function Save()
+        local candidate = {enabled=draft.enabled, runwayEnabled=draft.runwayEnabled}
+        for index, item in ipairs(definitions) do
+            local value = tonumber(fields[item[1]]:GetText())
+            if not value or value ~= value or value == math.huge or value == -math.huge or value % 1 ~= 0 or value < item[3] or value > item[4] then
+                ErrorAt(index, item[2] .. " needs a whole number " .. item[3] .. "-" .. item[4] .. "."); return
+            end
+            candidate[item[1]] = value
+        end
+        if candidate.readinessPercent < candidate.reservePercent + 10 then
+            ErrorAt(2, "Next-fight target is too low.\nUse at least " .. (candidate.reservePercent + 10) .. ", or lower reserve."); return
+        end
+        local ok = NS.SetAlertSettings(candidate)
+        if not ok then ErrorAt(1, "Settings could not be saved. See Diagnostics."); return end
+        saved, draft = NS.GetAlertSettings(), NS.GetAlertSettings()
+        restoring = true
+        for _, item in ipairs(definitions) do fields[item[1]]:SetText(tostring(saved[item[1]])) end
+        restoring = false; ToggleLabels(); alerts.message:SetText("Saved")
+        NS.RefreshUI()
+    end
+    local function Restore(index)
+        local key = definitions[index][1]
+        fields[key]:SetText(tostring(saved[key])); DirtyText()
+    end
+    alerts.ClearFocus = NS.UIPresentation.BindThresholdKeys(ordered, {save=Save, restoreField=Restore})
+    local apply = CreateNativeButton(alerts, "Save alerts", 164, 26, true)
+    apply:SetPoint("BOTTOMLEFT", mainFrame, "BOTTOMLEFT", 14, 12)
+    GuardedScript(apply, "OnClick", Save)
+    alerts.apply = apply
+    mainFrame.alerts = alerts
+    alerts:HookScript("OnHide", function() NS.RuntimeGuard.Run("ui-render", alerts.ClearFocus) end)
+    mainFrame:HookScript("OnHide", function() NS.RuntimeGuard.Run("ui-render", alerts.ClearFocus) end)
+    return alerts
+end
+
 local function BuildMainFrame()
     local mainFrame = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
     mainFrame:Hide()
@@ -373,7 +447,7 @@ local function BuildMainFrame()
         ForeverPulseDB.xOfs = xOfs
         ForeverPulseDB.yOfs = yOfs
     end)
-    ApplyGruvboxBackdrop(mainFrame, NS.Colors.bgPrimary, NS.Colors.border)
+    ApplyNativeBackdrop(mainFrame)
     EnableResize(mainFrame, 560, 390, "width", "height", function()
         if mainFrame.Layout then mainFrame.Layout() end
     end)
@@ -381,14 +455,14 @@ local function BuildMainFrame()
 
     -- Top Header Bar
     local header = CreateFrame("Frame", nil, mainFrame, "BackdropTemplate")
-    header:SetPoint("TOPLEFT", 1, -1)
-    header:SetPoint("TOPRIGHT", -1, -1)
+    header:SetPoint("TOPLEFT", 12, -8)
+    header:SetPoint("TOPRIGHT", -12, -8)
     header:SetHeight(30)
-    ApplyGruvboxBackdrop(header, NS.Colors.bgSecondary, NS.Colors.border)
 
     local brand = header:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     brand:SetPoint("LEFT", 10, 0)
-    brand:SetText("|cffcc241dFOREVER|r|cffebdbb2PULSE|r")
+    brand:SetText("ForeverPulse")
+    brand:SetTextColor(unpack(Native.heading))
     brand:SetWordWrap(false)
     brand:SetMaxLines(1)
 
@@ -396,7 +470,7 @@ local function BuildMainFrame()
     statusText:SetPoint("LEFT", brand, "RIGHT", 12, 0)
     mainFrame.statusText = statusText
 
-    local closeBtn = CreateStyledButton(header, "X", 24, 20, true)
+    local closeBtn = CreateNativeClose(header)
     closeBtn:SetPoint("RIGHT", -5, 0)
     GuardedScript(closeBtn, "OnClick", function() mainFrame:Hide() end)
     statusText:SetPoint("RIGHT", closeBtn, "LEFT", -8, 0)
@@ -409,74 +483,46 @@ local function BuildMainFrame()
     metaBar:SetPoint("TOPLEFT", 10, -72)
     metaBar:SetPoint("TOPRIGHT", -10, -72)
     metaBar:SetHeight(24)
-    ApplyGruvboxBackdrop(metaBar, NS.Colors.bgTertiary, NS.Colors.border)
 
     local metaText = metaBar:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     metaText:SetPoint("LEFT", 8, 0)
     metaText:SetPoint("RIGHT", metaBar, "RIGHT", -8, 0)
     metaText:SetWordWrap(true)
     metaText:SetMaxLines(2)
-    metaText:SetTextColor(unpack(NS.Colors.textPrimary))
+    metaText:SetTextColor(unpack(Native.body))
     mainFrame.metaText = metaText
     mainFrame.metaBar = metaBar
 
-    -- 4 KPI Cards Row
-    local cardWidth = 130
-    local gap = 6
-    local kpiGain = CreateKPICard(mainFrame, "Gain/min", cardWidth)
-    kpiGain:SetPoint("TOPLEFT", 10, -68)
-
-    local kpiNet = CreateKPICard(mainFrame, "Net/min", cardWidth)
-    kpiNet:SetPoint("LEFT", kpiGain, "RIGHT", gap, 0)
-
-    local kpiFSR = CreateKPICard(mainFrame, "FSR", cardWidth)
-    kpiFSR:SetPoint("LEFT", kpiNet, "RIGHT", gap, 0)
-
-    local kpiWand = CreateKPICard(mainFrame, "Wand", cardWidth)
-    kpiWand:SetPoint("LEFT", kpiFSR, "RIGHT", gap, 0)
-
-    mainFrame.kpiGain = kpiGain
-    mainFrame.kpiNet = kpiNet
-    mainFrame.kpiFSR = kpiFSR
-    mainFrame.kpiWand = kpiWand
+    local resourceSummary = Text(mainFrame, "Resources unavailable", 10, -126, 530, 2)
+    local costExplanation = Text(mainFrame, "Spell cost is not measured mana spent. See Help.", 10, -172, 530, 1)
+    mainFrame.resourceSummary = resourceSummary
+    mainFrame.costExplanation = costExplanation
 
     -- Table Header
     local tblHeader = CreateFrame("Frame", nil, mainFrame, "BackdropTemplate")
     tblHeader:SetPoint("TOPLEFT", 10, -130)
     tblHeader:SetPoint("TOPRIGHT", -10, -130)
     tblHeader:SetHeight(22)
-    ApplyGruvboxBackdrop(tblHeader, NS.Colors.bgSecondary, NS.Colors.border)
 
     local hSpell = tblHeader:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     hSpell:SetPoint("LEFT", 8, 0)
-    hSpell:SetText("Spell & Rank")
-    hSpell:SetTextColor(unpack(NS.Colors.textMuted))
+    hSpell:SetText("Spell")
+    hSpell:SetTextColor(unpack(Native.heading))
 
     local hCasts = tblHeader:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     hCasts:SetPoint("RIGHT", -185, 0)
     hCasts:SetText("Casts")
-    hCasts:SetTextColor(unpack(NS.Colors.textMuted))
+    hCasts:SetTextColor(unpack(Native.heading))
 
     local hCost = tblHeader:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     hCost:SetPoint("RIGHT", -125, 0)
-    hCost:SetText("Spent")
-    hCost:SetTextColor(unpack(NS.Colors.textMuted))
-
-    local hOut = tblHeader:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    hOut:SetPoint("RIGHT", -65, 0)
-    hOut:SetText("Output")
-    hOut:SetTextColor(unpack(NS.Colors.textMuted))
-
-    local hEff = tblHeader:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    hEff:SetPoint("RIGHT", -8, 0)
-    hEff:SetText("O/M")
-    hEff:SetTextColor(unpack(NS.Colors.textMuted))
+    hCost:SetText("Known cost")
+    hCost:SetTextColor(unpack(Native.heading))
 
     -- Spell Rows Container
     local listFrame = CreateFrame("Frame", nil, mainFrame, "BackdropTemplate")
     listFrame:SetPoint("TOPLEFT", 10, -153)
     listFrame:SetPoint("BOTTOMRIGHT", -10, 42)
-    ApplyGruvboxBackdrop(listFrame, NS.Colors.bgSecondary, NS.Colors.border)
 
     mainFrame.rows = {}
     for i = 1, 20 do
@@ -485,33 +531,21 @@ local function BuildMainFrame()
         row:SetPoint("TOPRIGHT", -4, -4 - ((i - 1) * 23))
         row:SetHeight(21)
 
-        local bg = row:CreateTexture(nil, "BACKGROUND")
-        bg:SetAllPoints()
-        bg:SetColorTexture(0.14, 0.14, 0.14, (i % 2 == 0) and 0.6 or 0.2)
-
         row.spell = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         row.spell:SetPoint("LEFT", 6, 0)
         row.spell:SetWidth(200)
         row.spell:SetJustifyH("LEFT")
         row.spell:SetWordWrap(true)
         row.spell:SetMaxLines(2)
-        row.spell:SetTextColor(unpack(NS.Colors.textPrimary))
+        row.spell:SetTextColor(unpack(Native.body))
 
         row.casts = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         row.casts:SetPoint("RIGHT", -180, 0)
-        row.casts:SetTextColor(unpack(NS.Colors.textPrimary))
+        row.casts:SetTextColor(unpack(Native.body))
 
         row.cost = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         row.cost:SetPoint("RIGHT", -120, 0)
-        row.cost:SetTextColor(unpack(NS.Colors.textMuted))
-
-        row.out = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        row.out:SetPoint("RIGHT", -60, 0)
-        row.out:SetTextColor(unpack(NS.Colors.textPrimary))
-
-        row.eff = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        row.eff:SetPoint("RIGHT", -6, 0)
-        row.eff:SetTextColor(unpack(NS.Colors.green))
+        row.cost:SetTextColor(unpack(Native.muted))
 
         row:Hide()
         mainFrame.rows[i] = row
@@ -519,21 +553,21 @@ local function BuildMainFrame()
 
     local emptyHint = listFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     emptyHint:SetPoint("CENTER")
-    emptyHint:SetText("Enter solo combat to track mana and casts. This client blocks damage-log access.")
+    emptyHint:SetText("No saved fights yet. Enter solo combat to record casts.")
     emptyHint:SetWordWrap(true)
     emptyHint:SetMaxLines(3)
-    emptyHint:SetTextColor(unpack(NS.Colors.textMuted))
+    emptyHint:SetTextColor(unpack(Native.muted))
     mainFrame.emptyHint = emptyHint
     mainFrame.listFrame = listFrame
     mainFrame.tableHeader = tblHeader
 
-    local btnSpellPrev = CreateStyledButton(mainFrame, "< Spells", 92, 26, false)
+    local btnSpellPrev = CreateNativeButton(mainFrame, "< Spells", 92, 26, false)
     btnSpellPrev:SetPoint("BOTTOMLEFT", 10, 82)
     GuardedScript(btnSpellPrev, "OnClick", function()
         spellPage = math.max(1, spellPage - 1)
         NS.RefreshUI()
     end)
-    local btnSpellNext = CreateStyledButton(mainFrame, "Spells >", 92, 26, false)
+    local btnSpellNext = CreateNativeButton(mainFrame, "Spells >", 92, 26, false)
     btnSpellNext:SetPoint("BOTTOMRIGHT", -10, 82)
     GuardedScript(btnSpellNext, "OnClick", function()
         spellPage = spellPage + 1
@@ -548,8 +582,8 @@ local function BuildMainFrame()
     mainFrame.spellRange = spellRange
 
     -- Footer Bar
-    local btnPrev = CreateStyledButton(mainFrame, "Prev", 60, 26, false)
-    btnPrev:SetPoint("BOTTOMLEFT", 10, 10)
+    local btnPrev = CreateNativeButton(mainFrame, "Older", 84, 26, false)
+    btnPrev:SetPoint("BOTTOMLEFT", 14, 12)
     GuardedScript(btnPrev, "OnClick", function()
         if selectedIndex < NS.GetSessionCount() then
             selectedIndex = selectedIndex + 1
@@ -557,7 +591,7 @@ local function BuildMainFrame()
         end
     end)
 
-    local btnNext = CreateStyledButton(mainFrame, "Next", 60, 26, false)
+    local btnNext = CreateNativeButton(mainFrame, "Newer", 84, 26, false)
     btnNext:SetPoint("LEFT", btnPrev, "RIGHT", 4, 0)
     GuardedScript(btnNext, "OnClick", function()
         if selectedIndex > 1 then
@@ -566,7 +600,7 @@ local function BuildMainFrame()
         end
     end)
 
-    local btnAuto = CreateStyledButton(mainFrame, "Auto: ON", 100, 26, false)
+    local btnAuto = CreateNativeButton(mainFrame, "Auto: ON", 100, 26, false)
     btnAuto:SetPoint("LEFT", btnNext, "RIGHT", 8, 0)
     GuardedScript(btnAuto, "OnClick", function()
         ForeverPulseDB.autoShowAfterCombat = not ForeverPulseDB.autoShowAfterCombat
@@ -578,29 +612,19 @@ local function BuildMainFrame()
     local fontLabel = mainFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     fontLabel:SetPoint("BOTTOMLEFT", mainFrame, "BOTTOM", -104, 46)
     fontLabel:SetText("Font")
-    fontLabel:SetTextColor(unpack(NS.Colors.textMuted))
+    fontLabel:SetTextColor(unpack(Native.muted))
     fontLabel:SetWidth(56)
     fontLabel:SetHeight(26)
     fontLabel:SetWordWrap(false)
     fontLabel:SetMaxLines(1)
 
-    local fontSlider = CreateFrame("Slider", nil, mainFrame)
+    local fontSlider = CreateFrame("Slider", nil, mainFrame, "UISliderTemplate")
     fontSlider:SetPoint("LEFT", fontLabel, "RIGHT", 2, 0)
     fontSlider:SetSize(104, 18)
     fontSlider:SetOrientation("HORIZONTAL")
     fontSlider:SetMinMaxValues(10, 18)
     fontSlider:SetValueStep(1)
     fontSlider:SetObeyStepOnDrag(true)
-    fontSlider:SetThumbTexture("Interface\\Buttons\\WHITE8X8")
-    local track = fontSlider:CreateTexture(nil, "BACKGROUND")
-    track:SetColorTexture(unpack(NS.Colors.border))
-    track:SetPoint("LEFT", 3, 0)
-    track:SetPoint("RIGHT", -3, 0)
-    track:SetHeight(3)
-    local thumb = fontSlider:GetThumbTexture()
-    thumb:SetSize(10, 14)
-    thumb:SetVertexColor(unpack(NS.Colors.textPrimary))
-
     local fontValue = mainFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     fontValue:SetPoint("LEFT", fontSlider, "RIGHT", 4, 0)
     fontValue:SetWidth(40)
@@ -608,7 +632,7 @@ local function BuildMainFrame()
     fontValue:SetWordWrap(false)
     fontValue:SetMaxLines(1)
     fontValue:SetJustifyH("LEFT")
-    fontValue:SetTextColor(unpack(NS.Colors.textPrimary))
+    fontValue:SetTextColor(unpack(Native.body))
     GuardedScript(fontSlider, "OnValueChanged", function(self, value)
         local stepped = math.floor(value + 0.5)
         if stepped ~= value then
@@ -630,115 +654,59 @@ local function BuildMainFrame()
     end)
     mainFrame.fontSlider = fontSlider
 
-    local btnClear = CreateStyledButton(mainFrame, "Clear", 70, 26, false)
-    btnClear:SetPoint("RIGHT", -106, 0)
+    local btnClear = CreateNativeButton(mainFrame, "Clear", 62, 26, false)
+    btnClear:SetPoint("RIGHT", -174, 0)
     btnClear:SetPoint("BOTTOM", btnPrev, "BOTTOM", 0, 0)
     GuardedScript(btnClear, "OnClick", function() NS.ClearHistory() end)
 
-    local btnExport = CreateStyledButton(mainFrame, "Export", 88, 26, true)
-    btnExport:SetPoint("BOTTOMRIGHT", -10, 10)
+    local btnExport = CreateNativeButton(mainFrame, "Copy / Export", 156, 26, true)
+    btnExport:SetPoint("BOTTOMRIGHT", -14, 12)
     GuardedScript(btnExport, "OnClick", function()
         NS.ShowExportModal()
     end)
 
     mainFrame.historyControls[#mainFrame.historyControls + 1] = btnClear
     local tabs = {}
-    for i, item in ipairs({{"analysis", "Analysis"}, {"spells", "Spells"}, {"alerts", "Alerts"}}) do
+    for i, item in ipairs({{"analysis", "Overview"}, {"spells", "Spells"}, {"alerts", "Alerts"}}) do
         local key = item[1]
-        local button = CreateStyledButton(mainFrame, item[2], 106, 28, false)
-        button:SetPoint("TOPLEFT", 10 + (i - 1) * 112, -36)
-        GuardedScript(button, "OnClick", function() selectedView = key; NS.RefreshUI() end)
+        local button = CreateNativeButton(mainFrame, item[2], 134, 28, false)
+        button:SetPoint("TOPLEFT", 14 + (i - 1) * 140, -42)
+        GuardedScript(button, "OnClick", function()
+            if mainFrame.alerts and mainFrame.alerts.ClearFocus then mainFrame.alerts.ClearFocus() end
+            selectedView = key; NS.RefreshUI()
+        end)
         tabs[key] = button
     end
     mainFrame.tabs = tabs
-    local analysis = CreateFrame("Frame", nil, mainFrame)
-    analysis:SetPoint("TOPLEFT", 10, -72)
-    analysis:SetPoint("BOTTOMRIGHT", -10, 116)
-    analysis.heading = Text(analysis, "Live Solo Outlook", 0, 0, 530, 1)
-    analysis.pace = Text(analysis, "Recent Solo Pace", 0, -28, 255, 4)
-    analysis.recovery = Text(analysis, "Stop Spending", 275, -28, 255, 4)
-    analysis.pacing = Text(analysis, "Learning", 0, -126, 530, 2)
-    analysis.quality = Text(analysis, "", 0, -178, 530, 1)
-    mainFrame.analysis = analysis
+    local analysis = BuildOverview(mainFrame)
     local alertStrip = Text(mainFrame, "", 10, -mainFrame:GetHeight() + 108, 530, 1)
     mainFrame.alertStrip = alertStrip
-    local alerts = CreateFrame("Frame", nil, mainFrame)
-    alerts:SetPoint("TOPLEFT", 10, -72)
-    alerts:SetPoint("BOTTOMRIGHT", -10, 116)
-    Text(alerts, "Local visual alerts", 0, 0, 530, 1)
-    local enabled = CreateStyledButton(alerts, "Alerts: ON", 162, 28, false)
-    enabled:SetPoint("TOPLEFT", 0, -28)
-    local runwayToggle = CreateStyledButton(alerts, "Runway: OFF", 162, 28, false)
-    runwayToggle:SetPoint("TOPLEFT", 178, -28)
-    local fields = {}
-    for i, field in ipairs({{"reservePercent", "Reserve %"}, {"readinessPercent", "Ready %"}, {"runwaySeconds", "Runway sec"}}) do
-        local x = (i - 1) * 178
-        Text(alerts, field[2], x, -65, 166, 1)
-        local input = CreateFrame("EditBox", nil, alerts, "InputBoxTemplate")
-        input:SetPoint("TOPLEFT", x + 6, -93)
-        input:SetSize(150, 28)
-        input:SetFontObject("ChatFontNormal")
-        input:SetAutoFocus(false)
-        fields[field[1]] = input
-    end
-    alerts.fields = fields
-    alerts.message = Text(alerts, "Reserve + 10 must be at most readiness. Visual alerts only.", 0, -135, 530, 3)
-    local draft = NS.GetAlertSettings()
-    for key, input in pairs(fields) do input:SetText(tostring(draft[key])) end
-    local function ToggleLabels()
-        enabled.label:SetText("Alerts: " .. (draft.enabled and "ON" or "OFF"))
-        runwayToggle.label:SetText("Runway: " .. (draft.runwayEnabled and "ON" or "OFF"))
-    end
-    GuardedScript(enabled, "OnClick", function() draft.enabled = not draft.enabled; ToggleLabels() end)
-    GuardedScript(runwayToggle, "OnClick", function() draft.runwayEnabled = not draft.runwayEnabled; ToggleLabels() end)
-    ToggleLabels()
-    local apply = CreateStyledButton(alerts, "Apply", 110, 28, true)
-    apply:SetPoint("TOPLEFT", 350, -28)
-    GuardedScript(apply, "OnClick", function()
-        local candidate = {enabled=draft.enabled, runwayEnabled=draft.runwayEnabled}
-        for key, input in pairs(fields) do candidate[key] = tonumber(input:GetText()) end
-        local ok, reason = NS.SetAlertSettings(candidate)
-        alerts.message:SetText(ok and "Saved. Visual alerts use these local thresholds." or
-            (reason == "invalid-order" and "Not saved: readiness must be at least reserve + 10." or "Not saved: enter whole numbers. Reserve 0-90, ready 10-100, runway 5-120."))
-        if ok then draft = NS.GetAlertSettings() end
-        NS.RefreshUI()
-    end)
-    alerts.apply = apply
-    mainFrame.alerts = alerts
-    local offline = CreateStyledButton(mainFrame, "Offline Review", 164, 26, false)
-    offline:SetPoint("BOTTOMLEFT", 10, 10)
+    local alerts = BuildAlerts(mainFrame)
+    local offline = CreateNativeButton(mainFrame, "Offline Review", 164, 26, false)
+    offline:SetPoint("BOTTOMLEFT", 14, 12)
     GuardedScript(offline, "OnClick", function() exportMode = "offline"; NS.ShowExportModal() end)
-    local diagnostics = CreateStyledButton(mainFrame, "Diagnostics", 142, 26, false)
+    local diagnostics = CreateNativeButton(mainFrame, "Diagnostics", 142, 26, false)
     diagnostics:SetPoint("LEFT", offline, "RIGHT", 8, 0)
     GuardedScript(diagnostics, "OnClick", function() exportMode = "diagnostics"; NS.ShowExportModal() end)
+    local help = CreateNativeButton(mainFrame, "Help", 84, 26, false)
+    help:SetPoint("BOTTOMRIGHT", -10, 46)
+    GuardedScript(help, "OnClick", function() exportMode = "help"; NS.ShowExportModal() end)
+    mainFrame.help = help
+    mainFrame.offlineReview = offline
     mainFrame.localControls = {offline, diagnostics}
-    mainFrame.spellControls = {metaBar, kpiGain, kpiNet, kpiFSR, kpiWand, tblHeader, listFrame, btnSpellPrev, btnSpellNext, spellRange}
+    mainFrame.spellControls = {metaBar, resourceSummary, costExplanation, tblHeader, listFrame, btnSpellPrev, btnSpellNext, spellRange}
 
     mainFrame.Layout = function()
         brand:SetWidth(math.ceil(brand:GetUnboundedStringWidth()) + 4)
-        LayoutSpellColumns(tblHeader, hSpell, hCasts, hCost, hOut, hEff)
-        local cardWidth = (mainFrame:GetWidth() - 38) / 4
-        kpiGain:SetWidth(cardWidth)
-        kpiNet:SetWidth(cardWidth)
-        kpiFSR:SetWidth(cardWidth)
-        kpiWand:SetWidth(cardWidth)
-        for _, card in ipairs({ kpiGain, kpiNet, kpiFSR, kpiWand }) do
-            card.titleText:SetWidth(cardWidth - 16)
-            card.valueText:SetWidth(cardWidth - 16)
-        end
-        kpiNet:ClearAllPoints()
-        kpiNet:SetPoint("LEFT", kpiGain, "RIGHT", gap, 0)
-        kpiFSR:ClearAllPoints()
-        kpiFSR:SetPoint("LEFT", kpiNet, "RIGHT", gap, 0)
-        kpiWand:ClearAllPoints()
-        kpiWand:SetPoint("LEFT", kpiFSR, "RIGHT", gap, 0)
-
+        LayoutSpellColumns(tblHeader, hSpell, hCasts, hCost)
         local metaHeight = math.max(30, math.ceil(fontSize * 2.6))
         metaBar:SetHeight(metaHeight)
-        local kpiTop = -(72 + metaHeight + 7)
-        kpiGain:ClearAllPoints()
-        kpiGain:SetPoint("TOPLEFT", 10, kpiTop)
-        local headerTop = kpiTop - 62
+        local resourceTop = -(72 + metaHeight + 7)
+        resourceSummary:ClearAllPoints(); resourceSummary:SetPoint("TOPLEFT", 10, resourceTop)
+        resourceSummary:SetWidth(mainFrame:GetWidth() - 20)
+        costExplanation:ClearAllPoints(); costExplanation:SetPoint("TOPLEFT", 10, resourceTop - math.ceil(fontSize * 2.5))
+        costExplanation:SetWidth(mainFrame:GetWidth() - 20)
+        local headerTop = resourceTop - math.ceil(fontSize * 4.3)
         local headerHeight = math.max(24, fontSize * 1.5)
         tblHeader:SetHeight(headerHeight)
         tblHeader:ClearAllPoints()
@@ -754,15 +722,17 @@ local function BuildMainFrame()
             row:SetPoint("TOPLEFT", 4, -4 - ((i - 1) * rowHeight))
             row:SetPoint("TOPRIGHT", -4, -4 - ((i - 1) * rowHeight))
             row:SetHeight(rowHeight)
-            LayoutSpellColumns(row, row.spell, row.casts, row.cost, row.out, row.eff)
+            LayoutSpellColumns(row, row.spell, row.casts, row.cost)
         end
         mainFrame.visibleRows = math.min(#mainFrame.rows, math.max(1, math.floor((listFrame:GetHeight() - 8) / rowHeight)))
         local bodyWidth = mainFrame:GetWidth() - 20
         local half = (bodyWidth - 16) / 2
         analysis.heading:SetWidth(bodyWidth)
+        analysis.cadence:SetWidth(bodyWidth)
+        analysis.intervals:SetWidth(bodyWidth)
         analysis.pace:SetWidth(half)
         analysis.recovery:ClearAllPoints()
-        analysis.recovery:SetPoint("TOPLEFT", half + 16, -28)
+        analysis.recovery:SetPoint("TOPLEFT", half + 16, -82)
         analysis.recovery:SetWidth(half)
         analysis.pacing:SetWidth(bodyWidth)
         analysis.quality:SetWidth(bodyWidth)
@@ -802,15 +772,18 @@ local function RefreshUI()
     mainFrame.statusText:SetText(statusLabel)
     mainFrame.statusText:SetTextColor(unpack(statusColor))
 
-    mainFrame.btnAuto.label:SetText("Auto: " .. (ForeverPulseDB.autoShowAfterCombat and "ON" or "OFF"))
+    mainFrame.btnAuto:SetText("Auto: " .. (ForeverPulseDB.autoShowAfterCombat and "ON" or "OFF"))
 
     for key, tab in pairs(mainFrame.tabs) do
-        tab:SetBackdropBorderColor(unpack(key == selectedView and NS.Colors.crimsonHi or NS.Colors.border))
+        local label = key == "analysis" and "Overview" or (key == "spells" and "Spells" or "Alerts")
+        tab:SetText(key == selectedView and ("[" .. label .. "]") or label)
+        tab:SetButtonState(key == selectedView and "PUSHED" or "NORMAL", key == selectedView)
     end
     local isSpells = selectedView == "spells"
     for _, frame in ipairs(mainFrame.spellControls) do if isSpells then frame:Show() else frame:Hide() end end
     for _, frame in ipairs(mainFrame.historyControls) do if isSpells then frame:Show() else frame:Hide() end end
     for _, frame in ipairs(mainFrame.localControls) do if isSpells then frame:Hide() else frame:Show() end end
+    if selectedView == "alerts" then mainFrame.offlineReview:Hide() end
     if selectedView == "analysis" then mainFrame.analysis:Show() else mainFrame.analysis:Hide() end
     if selectedView == "alerts" then mainFrame.alerts:Show() else mainFrame.alerts:Hide() end
     mainFrame.alertStrip:SetText("")
@@ -821,19 +794,36 @@ local function RefreshUI()
             local blocked = snapshot.state == "paused" or snapshot.state == "unavailable"
             local state = states[blocked and snapshot.state or value.state] or "Unavailable"
             local range = not blocked and value.state == "ready" and value.secondsLow and value.secondsHigh and
-                string.format("%.0f-%.0f sec", value.secondsLow, value.secondsHigh) or state
-            return string.format("%s\n%s (to %d%%)\n%d samples / %.0fs\n%s", title, range, target,
-                value.sampleCount or 0, value.windowSeconds or 0, snapshot.reason or value.reason or "Observed pace continues")
+                string.format("%.0f-%.0f sec", value.secondsLow, value.secondsHigh) or "Time unavailable"
+            local detail = blocked and "Mana is unavailable" or
+                (value.state == "ready" and string.format("%d%% | %d samples / %.0fs", target, value.sampleCount or 0, value.windowSeconds or 0) or "Need more readable observations")
+            return string.format("%s\n%s\n%s", title, range, detail)
         end
-        mainFrame.analysis.pace:SetText(Forecast("Recent Solo Pace", snapshot.pace, snapshot.reservePercent))
-        mainFrame.analysis.recovery:SetText(Forecast("Stop Spending", snapshot.recovery, snapshot.readinessPercent))
+        mainFrame.analysis.pace:SetText(Forecast("Mana reserve", snapshot.pace, snapshot.reservePercent))
+        mainFrame.analysis.recovery:SetText(Forecast("Next-fight target", snapshot.recovery, snapshot.readinessPercent))
+        local cadence = snapshot.cadence
+        local heading, explanation = NS.UIPresentation.StatusText(snapshot)
+        mainFrame.analysis.heading:SetText(heading)
+        local function Metric(value, unit)
+            return value ~= nil and string.format("%.1f%s", value, unit or "") or "Unavailable"
+        end
+        if not cadence.sessionId then
+            mainFrame.analysis.cadence:SetText("")
+            mainFrame.analysis.intervals:SetText(explanation)
+        else
+            mainFrame.analysis.cadence:SetText(explanation)
+            mainFrame.analysis.intervals:SetText(string.format("%d intervals%s | median %s | longest %s", cadence.intervalCount,
+                cadence.partial and " (partial)" or "", Metric(cadence.medianInterval, "s"), Metric(cadence.longestInterval, "s")))
+        end
         local pacing = snapshot.pacing
-        mainFrame.analysis.pacing:SetText(string.format("Paid/min: %s | FSR-free: %s\nNear-reset spends: %s%s",
-            pacing.castsPerMinute and string.format("%.1f", pacing.castsPerMinute) or "unavailable",
-            pacing.fsrFreeSeconds and string.format("%.1fs", pacing.fsrFreeSeconds) or "unavailable",
-            tostring(pacing.nearResetGaps or 0), pacing.partial and " | Partial coverage" or ""))
-        mainFrame.analysis.quality:SetText(string.format("%s | As of %s | Empirical ranges",
-            snapshot.reason or states[snapshot.state] or "Unavailable", snapshot.asOf and string.format("%.1fs", snapshot.asOf) or "unavailable"))
+        if snapshot.state == "paused" or snapshot.state == "unavailable" then
+            mainFrame.analysis.pacing:SetText("Resource alerts stay quiet while mana is unknown.")
+        else
+            mainFrame.analysis.pacing:SetText(string.format("Paid/min %s | FSR-free %s | Near reset %s",
+                Metric(pacing.castsPerMinute), Metric(pacing.fsrFreeSeconds, "s"), tostring(pacing.nearResetGaps or 0)))
+        end
+        mainFrame.analysis.quality:SetText(string.format("As of %s | %s", Metric(snapshot.asOf,"s"),
+            (snapshot.state == "paused" or snapshot.state == "unavailable") and "Resource alerts silent" or "Mana ranges conditional"))
         if snapshot.state ~= "paused" and snapshot.state ~= "unavailable" then
             local labels = {}
             for _, alert in ipairs(snapshot.alerts or {}) do labels[#labels + 1] = alert.text end
@@ -850,26 +840,39 @@ local function RefreshUI()
         mainFrame.btnSpellPrev:SetEnabled(false)
         mainFrame.btnSpellNext:SetEnabled(false)
         mainFrame.metaText:SetText("No recorded solo sessions yet.")
-        mainFrame.kpiGain.valueText:SetText("--")
-        mainFrame.kpiNet.valueText:SetText("--")
-        mainFrame.kpiFSR.valueText:SetText("--")
-        mainFrame.kpiWand.valueText:SetText("--")
+        mainFrame.resourceSummary:SetText("No resource observations yet.")
         for _, row in ipairs(mainFrame.rows) do row:Hide() end
         mainFrame.emptyHint:Show()
         return
     end
 
     mainFrame.emptyHint:Hide()
-    local m = NS.ComputeMetrics(session)
     local totalCount = NS.GetSessionCount()
     local badge = isLive and "[LIVE]" or string.format("[%d/%d]", math.min(selectedIndex, math.max(1, totalCount)), math.max(1, totalCount))
 
-    mainFrame.metaText:SetText(string.format("%s %s | %s (%.1fs)", badge, session.target or "Target", session.zone or "Zone", m.duration))
-    mainFrame.kpiGain.valueText:SetText(string.format("+%.0f", m.gainPerMin))
-    mainFrame.kpiNet.valueText:SetText(string.format("%+.0f", m.netPerMin))
-    mainFrame.kpiNet.valueText:SetTextColor(unpack(m.netPerMin >= 0 and NS.Colors.green or NS.Colors.crimsonHi))
-    mainFrame.kpiFSR.valueText:SetText(string.format("%.0f%%", m.fsrPct))
-    mainFrame.kpiWand.valueText:SetText(m.wandPct and string.format("%.0f%%", m.wandPct) or "N/A")
+    local cadence = NS.Analytics.SummarizeCadence(session)
+    local function Metric(value, unit)
+        return value ~= nil and string.format("%.1f%s", value, unit or "") or "N/A"
+    end
+    local capture = session.capture or {casts="legacy",costs="legacy",mana="legacy",fsr="legacy"}
+    local qualifier = cadence.partial and " (partial)" or ""
+    mainFrame.metaText:SetText(string.format("%s %s | %.1fs | %d casts %s/min\n%d intervals | median %s | longest %s%s",
+        isLive and "This fight" or "Selected fight", badge, cadence.duration, cadence.castCount,
+        Metric(cadence.castsPerMinute), cadence.intervalCount, Metric(cadence.medianInterval,"s"), Metric(cadence.longestInterval,"s"), qualifier))
+    local presentation = NS.UIPresentation
+    local costTotal = session.knownSpellCostTotal ~= nil and
+        ((capture.costs == "complete" and "" or ">=") .. string.format("%.0f",session.knownSpellCostTotal)) or "Unavailable"
+    if capture.mana == "legacy" or capture.fsr == "legacy" then
+        mainFrame.resourceSummary:SetText("Older record: resource coverage was not recorded.\nKnown cost total: " .. costTotal)
+    else
+        local manaText = "Mana Unavailable"
+        if capture.mana == "complete" or capture.mana == "partial" then
+            manaText = string.format("Mana +%s / -%s%s", Metric(session.manaGained), Metric(session.manaSpent),
+                capture.mana == "partial" and " (observed only)" or "")
+        end
+        mainFrame.resourceSummary:SetText(string.format("%s\nFSR %s | Known cost total %s", manaText,
+            presentation.ResourceText(session.fsrSeconds,capture.fsr,"s"), costTotal))
+    end
 
     local sorted = {}
     for _, sp in pairs(session.spells or {}) do
@@ -891,15 +894,11 @@ local function RefreshUI()
     for i, row in ipairs(mainFrame.rows) do
         local sp = sorted[offset + i]
         if sp and i <= (mainFrame.visibleRows or #mainFrame.rows) then
-            local spent = (sp.actualSpent and sp.actualSpent > 0) and sp.actualSpent or ((sp.baseCost or 0) * sp.casts)
-            local output = session.outputTracking and tostring(sp.estOutput or 0) or "N/A"
-            local eff = session.outputTracking and spent > 0 and sp.estOutput > 0
-                and string.format("%.2f", sp.estOutput / spent) or "N/A"
             row.spell:SetText(sp.label)
             row.casts:SetText(tostring(sp.casts))
-            row.cost:SetText(sp.costKnown == false and "N/A" or tostring(spent))
-            row.out:SetText(output)
-            row.eff:SetText(eff)
+            local declared = sp.declaredCostTotal
+            row.cost:SetText(declared ~= nil and
+                ((sp.costKnown and "" or ">=") .. string.format("%.0f",declared)) or "Unavailable")
             row:Show()
         else
             row:Hide()

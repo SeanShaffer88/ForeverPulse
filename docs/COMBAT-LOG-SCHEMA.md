@@ -1,5 +1,7 @@
 # ForeverPulse local combat-log schema, version 1
 
+This frozen version-1 contract remains supported for existing imports as legacy/unqualified evidence. New exports default to [schema version 2](COMBAT-LOG-SCHEMA-2.md), which adds capability provenance, nullable resource summaries and scoped gaps. The version-1 field contract below is unchanged.
+
 This is a frozen interface for addon JSON export and the standalone offline reviewer. It is a local record of readable mana/cast observations, not access to the client's restricted damage log. Damage, DPS, stat weights, benchmark results, and candidate gear are never inferred or fabricated in this format. Manual benchmarks and gear inputs belong to separate offline forms/data formats.
 
 ## Encoding and limits

@@ -14,14 +14,16 @@ local function Fresh(options)
     local now,mana,capacity,grouped,combat=0,1000,1000,false,false
     local timers,handler,registered={},nil,{}
     local hidden,hiddenTables=setmetatable({},{__mode='k'}),setmetatable({},{__mode='k'})
-    local faults={}
+    local faults={secretPower=options.secretPower==true}
+    local powerSecret=setmetatable({}, {__tostring=function()error("secret formatted")end})
+    hidden[powerSecret]=true
     local env=setmetatable({}, {__index=_G})
     env._G=env
     env.unpack=table.unpack or unpack -- Lua5.1 client global, supplied by the Lua5.3 mock host.
     env.issecretvalue=function(value) if faults.predicate then error('private predicate error') end;return hidden[value]==true end
     env.issecrettable=function(value) return hiddenTables[value]==true end
     env.GetTime=function() if faults.clock then error('private clock value') end;return now end
-    env.UnitPower=function() if faults.power then error('private power value') end;return mana end
+    env.UnitPower=function() if faults.power then error('private power value') end;if faults.secretPower then return powerSecret end;return mana end
     env.UnitPowerMax=function() if faults.capacity then error('private capacity value') end;return capacity end
     env.IsInGroup=function() if faults.group then error('private group value') end;return grouped end
     env.UnitAffectingCombat=function() return combat end
@@ -203,7 +205,7 @@ for t=5,17 do model:Observe(t,240,1000);model:Snapshot(t,settings) end
 model:Observe(18,190,1000);view=model:Snapshot(18,settings);Equal(#view.alerts,1,'hysteresis and cooldown permit later fresh edge')
 
 x=Fresh();x:start();x:at(1);x:cast();x:power(900);x:at(2);s=x:finish()
-json=assert(x.NS.ExportSessionJSON(s));Equal(json:find('"schemaVersion":1',1,true)~=nil,true,'canonical JSON declares schema1')
+json=assert(x.NS.ExportSessionJSON(s));Equal(json:find('"schemaVersion":2',1,true)~=nil,true,'canonical JSON declares schema2')
 Equal(json:find('"kind":"cast"',1,true)~=nil,true,'canonical JSON includes sanitized cast detail')
 Equal(json:find('"kind":"mana"',1,true)~=nil,true,'canonical JSON includes observed mana detail')
 Equal(json:find('"client":',1,true)~=nil,true,'canonical JSON contains guarded client identity')
@@ -219,6 +221,99 @@ local csv=x.NS.FormatCSV(hostile)
 Equal(csv:find("'=HYPERLINK",1,true)~=nil,true,'CSV neutralizes spell formula prefix')
 Equal(csv:find("' +SUM",1,true)~=nil,true,'CSV neutralizes whitespace-prefixed zone formula')
 Equal(csv:find("'@cmd",1,true)~=nil,true,'CSV neutralizes target formula prefix')
+-- Cast-first capability isolation under the actual restricted-mana failure class.
+local castOnly=Fresh({secretPower=true});castOnly:start()
+castOnly:at(1);castOnly:cast()
+for i=1,100 do castOnly:at(1+i/100);castOnly:power(999) end
+castOnly:at(3);castOnly.faults.cost=true;castOnly:cast();castOnly.faults.cost=false
+castOnly:at(6);castOnly:cast()
+local liveCast=castOnly.NS.GetAnalysisSnapshot()
+Equal(liveCast.cadence.castCount,3,'secret mana never resets readable cast cadence')
+Equal(liveCast.state,'paused','restricted resources remain paused alongside cadence')
+Equal(#liveCast.alerts,0,'restricted resources never fire alerts')
+Equal(castOnly.NS.GetTrackerStatus(),'CASTS ONLY','top status distinguishes cast capture from paused resources')
+castOnly:at(10);local castSession=castOnly:finish()
+local cadence=castOnly.NS.Analytics.SummarizeCadence(castSession)
+Equal(castSession.castCount,3,'secret mana fight saves all three casts')
+Near(cadence.castsPerMinute,18,'cast cadence uses whole ten-second fight duration')
+Equal(cadence.intervalCount,2,'cost-only unknown preserves intact cast intervals')
+Near(cadence.medianInterval,2.5,'cast interval median includes2and3seconds')
+Near(cadence.longestInterval,3,'cast longest interval remains observed3seconds')
+Equal(cadence.partial,false,'mana gap and unknown cost alone do not taint cast continuity')
+Equal(castSession.quality.gaps,1,'repeated same mana failure coalesces to one scoped transition')
+Equal(castSession.capture.mana,'unavailable','no resource coverage stays unavailable')
+Equal(castSession.capture.fsr,'unavailable','cost evidence cannot establish resource FSR coverage')
+Equal(castSession.manaSpent,nil,'declared cost is never exposed as actual spent')
+Equal(castSession.knownSpellCostTotal,200,'known declared costs remain independent subtotal')
+Equal(castSession.unknownCostCasts,1,'unknown cost counted once per observed cast')
+local v2=assert(castOnly.NS.ExportSessionJSON(castSession))
+Equal(v2:find('"manaSpent":null',1,true)~=nil,true,'schema2 resource unknown exportsnull')
+Equal(v2:find('"fsrSeconds":null',1,true)~=nil,true,'schema2 unknownFSR exportsnull')
+Equal(v2:find('"knownSpellCostTotal":200',1,true)~=nil,true,'schema2 carries separately named declaredsubtotal')
+Equal(castOnly.NS.ComputeMetrics(castSession).netPerMin,nil,'casts-only full-session net rate unavailable')
+Equal(castOnly.NS.ComputeMetrics(castSession).fsrPct,nil,'casts-only FSR percentage unavailable')
+Equal(castOnly.NS.GetAnalysisSnapshot().cadence.sessionId,nil,'completed fight is not presented as active cadence')
+Equal(castOnly.NS.GetAnalysisSnapshot().cadence.castCount,0,'no active fight yields fresh empty cadence')
+Equal(castOnly.NS.FormatPlainText(castSession):find('Actual mana spent: unavailable',1,true)~=nil,true,'text does not print unknown mana aszero')
+Equal(castOnly.NS.FormatMarkdown(castSession):find('Actual mana spent:** unavailable',1,true)~=nil,true,'Markdown qualifies unknown resource')
+Equal(castOnly.NS.FormatCSV(castSession):find('unavailable,unavailable',1,true)~=nil,true,'CSV carries resource capability status')
+print('EXPORT_FIXTURE_V2:'..v2)
+
+local anonymous=Fresh({secretPower=true});anonymous:start();anonymous:at(1);anonymous:cast(anonymous:secret());anonymous:at(3);anonymous:cast();anonymous:at(10)
+local anon=anonymous:finish();Equal(anon.castCount,2,'readable player with secret spellID records anonymous success')
+Equal(anon.unknownCostCasts,1,'anonymous cast has unknown cost exactly once')
+Equal(anon.events[2].spellId,nil,'anonymous ID never enters conversion or log key')
+Equal(anonymous.NS.Analytics.SummarizeCadence(anon).intervalCount,1,'anonymous observed success keeps readable timestamp chain')
+local unitGap=Fresh({secretPower=true});unitGap:start();unitGap:at(1);unitGap:cast();unitGap:at(2)
+unitGap:event('UNIT_SPELLCAST_SUCCEEDED',unitGap:secret(),'unknown',1);unitGap:at(3);unitGap:cast();unitGap:at(10)
+local interrupted=unitGap:finish();Equal(interrupted.castCount,2,'secret unit token cannot attribute success to player')
+Equal(unitGap.NS.Analytics.SummarizeCadence(interrupted).intervalCount,0,'secret unit creates scoped cast chain break')
+local costGap=Fresh();costGap:start();costGap:at(1);costGap:cast();costGap.faults.cost=true;costGap:at(2);costGap:cast();costGap:at(3);costGap:finish()
+Equal(costGap.NS.GetSessionSnapshot(1).quality.gaps,0,'cost failure alone never creates cast continuity gap')
+local contextGap=Fresh();contextGap:start();contextGap:at(1);contextGap:cast();contextGap.faults.group=true;contextGap:at(2);contextGap:power(900);contextGap.faults.group=false;contextGap:at(3);contextGap:cast();contextGap:at(4)
+Equal(contextGap.NS.Analytics.SummarizeCadence(contextGap:finish()).intervalCount,0,'unknown group capability breaks cast chain')
+local clockGap=Fresh();clockGap:start();clockGap:at(1);clockGap:cast();clockGap.faults.clock=true;clockGap:at(3);clockGap:cast();clockGap.faults.clock=false;clockGap:at(5);clockGap:cast();clockGap:at(6)
+Equal(clockGap.NS.Analytics.SummarizeCadence(clockGap:finish()).intervalCount,0,'throwing clock breaks cast chain before recovery')
+local recovered=Fresh({secretPower=true});recovered:start();recovered:at(1);recovered:cast();recovered.faults.secretPower=false;recovered:at(4);recovered:power(500)
+Equal(recovered:session().manaSpent,nil,'first recovered resource sample rebaselines without invented subtotal')
+recovered:at(5);recovered:power(480);recovered:at(6);local partialResources=recovered:finish()
+Equal(partialResources.manaSpent,20,'partial resource subtotal includes only actual readableloss')
+Equal(partialResources.capture.mana,'partial','recovery never clears historical missing coverage')
+Equal(recovered.NS.ComputeMetrics(partialResources).netPerMin,nil,'observed partial subtotal cannot become full-session rate')
+local costOnly=Fresh();costOnly:start();costOnly:at(1);costOnly:cast();costOnly:at(2);local noDelta=costOnly:finish()
+Equal(noDelta.manaSpent,0,'readable unchanged mana iszero despite known spellcost')
+Equal(noDelta.knownSpellCostTotal,100,'known cost is independent of observed zeroresourcechange')
+local legacy={duration=10.6,manaGained=0,manaSpent=80,fsrSeconds=0,castCount=4,spells={a={id=1,label='Wrath',casts=4,baseCost=20,actualSpent=80,costKnown=true}},events={}}
+local old=Fresh({saved={sessions={legacy},unrelated='preserved'}})
+Equal(old.env.ForeverPulseDB.sessions[1].manaSpent,80,'legacy stored numeric values remain intact')
+Equal(old.NS.GetSessionSnapshot(1).capture.mana,'legacy','old numeric data gets unqualified legacy capability')
+Equal(old.NS.GetSessionSnapshot(1).knownSpellCostTotal,0,'legacy actualSpent is not trusted declared-cost evidence')
+Equal(old.NS.GetSessionSnapshot(1).unknownCostCasts,4,'unproven legacy costs remain unknown')
+Equal(assert(old.NS.ExportSessionJSON(old.NS.GetSessionSnapshot(1))):find('"manaSpent":null',1,true)~=nil,true,'legacy resource exportsnull without deleting old storedvalues')
+local explicitPartial={duration=2,castCount=3,manaGained=0,manaSpent=0,fsrSeconds=0,
+    spells={a={id=1,label='Partial declared evidence',casts=3,costKnown=false,declaredCostTotal=100}},events={}}
+local explicitView=old.NS.CaptureSession(explicitPartial)
+Equal(explicitView.knownSpellCostTotal,100,'explicit partial declared subtotal remains trusted lowerbound')
+Equal(explicitView.unknownCostCasts,3,'partial subtotal alone does not invent known cost counts')
+local corrupt={duration=4,castCount=2,manaGained=0,manaSpent=0,fsrSeconds=0,knownSpellCostTotal=0,unknownCostCasts=2,
+ capture={casts='complete',costs='unavailable',mana='complete',fsr='complete'},events={{sequence=1,t=1,kind='cast',spellId=1,cost=nil},false,{sequence=3,t=3,kind='cast',spellId=1,cost=nil}}}
+local safePrefix=old.NS.CaptureSession(corrupt)
+Equal(#safePrefix.events,1,'corrupt detail retains only intact prefix')
+Equal(old.NS.Analytics.SummarizeCadence(safePrefix).intervalCount,0,'sanitization never joins casttimestamps across corruptdetail')
+Equal(old.NS.Analytics.SummarizeCadence(safePrefix).partial,true,'corrupt detail marks sampled cadencepartial')
+local cap=Fresh();cap.env.C_Spell.GetSpellPowerCost=function()return {{type=0,cost=1e12}}end;cap:start();cap:at(1);cap:cast();cap:at(2);cap:cast();cap:at(3)
+local capped=cap:finish();Equal(capped.knownSpellCostTotal,1e12,'declared-cost subtotal bounded at1e12')
+Equal(capped.capture.costs,'partial','saturated declared-cost subtotal is qualified lowerbound')
+if type(CADENCE_FIXTURES)=='table' then
+ for _,case in ipairs(CADENCE_FIXTURES.cases) do
+    local actual=old.NS.Analytics.SummarizeCadence(case.session)
+    for _,key in ipairs({'castCount','duration','castsPerMinute','intervalCount','medianInterval','longestInterval','partial'}) do
+        if type(case.expected[key])=='number' then Near(actual[key],case.expected[key],'shared cadence '..case.name..' '..key)
+        else Equal(actual[key],case.expected[key],'shared cadence '..case.name..' '..key) end
+    end
+ end
+else error('shared cadence fixtures were not supplied by runner') end
+
 -- Public marker lets the offline suite import an actual addon-produced record.
 print('EXPORT_FIXTURE:'..assert(x.NS.ExportSessionJSON(s)))
 print(string.format('PASS %d dedicated core/analysis assertions; synthetic mocks only.',checks))
