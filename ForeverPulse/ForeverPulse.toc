@@ -2,7 +2,7 @@
 ## Title: ForeverPulse
 ## Notes: Track solo combat mana and spell casts.
 ## Author: ForeverPulse
-## Version: 1.1.0
+## Version: 1.1.1-beta.1
 ## SavedVariables: ForeverPulseDB
 
 Data.lua

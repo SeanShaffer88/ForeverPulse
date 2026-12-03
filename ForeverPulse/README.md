@@ -1,4 +1,4 @@
-# ForeverPulse
+# ForeverPulse 1.1.1-beta.1
 
 ForeverPulse is a World of Warcraft Forever addon for tracking solo combat sessions. It saves up to 100 sessions and reports mana gain and spend, five-second-rule time, spell casts, and spell mana costs.
 
@@ -20,8 +20,8 @@ The addon records fights when the character is not in a party or raid. It opens 
 - WoW Forever blocks addon registration for combat-log events. Per-spell damage, output-per-mana, and wand uptime are shown as unavailable rather than guessed.
 - The TOC targets WoW Forever interface **16001** (client build **1.60.1.71139**).
 
-## Pending fixes (Unreleased)
+## Beta fixes and verification
 
 Joining a group ends and saves the solo portion; leaving the group during combat starts a fresh solo session. Separate spell paging reaches every spell without changing session selection. Export text follows the Font slider. Resizing is explicitly enabled, with bounded restored sizes.
 
-Offline verification and remaining live-client checks: [developer verification](../docs/VERIFICATION.md). These changes retain version 1.1.0 until a release is prepared.
+Offline verification and remaining live-client checks: [developer verification](VERIFICATION.md). This is a beta for Interface 16001. Live-client compatibility, native resizing, taint and performance remain unverified.
