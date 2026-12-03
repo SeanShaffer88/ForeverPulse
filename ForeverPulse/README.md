@@ -19,3 +19,9 @@ The addon records fights when the character is not in a party or raid. It opens 
 - Mana costs use the game's spell-cost API when available. Mana changes not attributed to a spell cost are included in the session total.
 - WoW Forever blocks addon registration for combat-log events. Per-spell damage, output-per-mana, and wand uptime are shown as unavailable rather than guessed.
 - The TOC targets WoW Forever interface **16001** (client build **1.60.1.71139**).
+
+## Pending fixes (Unreleased)
+
+Joining a group ends and saves the solo portion; leaving the group during combat starts a fresh solo session. Separate spell paging reaches every spell without changing session selection. Export text follows the Font slider. Resizing is explicitly enabled, with bounded restored sizes.
+
+Offline verification and remaining live-client checks: [developer verification](../docs/VERIFICATION.md). These changes retain version 1.1.0 until a release is prepared.

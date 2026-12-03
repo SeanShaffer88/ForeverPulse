@@ -44,3 +44,9 @@ Use `/fp clear` to delete the saved and current sessions. It asks you to confirm
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+## Pending fixes (Unreleased)
+
+Joining a group ends and saves the solo portion; leaving the group during combat starts a fresh solo session. Separate spell paging reaches every spell without changing session selection. Export text follows the Font slider. Resizing is explicitly enabled, with bounded restored sizes.
+
+Offline verification and remaining live-client checks: [developer verification](docs/VERIFICATION.md). These changes retain version 1.1.0 until a release is prepared.
