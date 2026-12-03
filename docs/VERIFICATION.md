@@ -4,7 +4,7 @@ Run `npm ci --ignore-scripts --no-audit --no-fund`, then `npm test` with Node 22
 
 ## Cast-first candidate — 1.3.0-beta.1
 
-The cast-first implementation is frozen for the source checks below. Final immutable source/CI/package evidence is still pending release preparation; the reported local source and native UI results do not qualify a new natural fight or intense combat.
+The checks below distinguish source tests, scoped native observations and release artifact identity. Final release source and artifact identities are recorded in the GitHub release notes and SHA256SUMS; the dated native runtime observation below is bound separately to `b0da3a21fad56fc0e112ac18d371e4dd806f6cb2`. None of these checks qualifies intense-combat performance.
 
 ### Completed source and exporter checks
 
@@ -25,7 +25,9 @@ Two older beta sessions remained preserved. Under the candidate UI, the latest o
 
 Restoration returned Font 12 and the main window to its 580×460 baseline. The saved point stayed unchanged because the frame was not dragged; export geometry remained 600×420. Existing history was not cleared. A local cropped Alerts screenshot is retained in task evidence outside the repository; no player/chat capture is embedded in source documentation.
 
-**New natural fight pending:** the user was asked to produce a fresh solo fight after deployment. Until observed and reviewed, new-candidate real cast capture, natural populated cadence and capability transitions remain unqualified. Readable-mana forecasts remain unavailable in the exercised restricted state. Group transitions, intense-combat performance, combat taint and accessibility qualification were not established by this UI smoke check.
+**Fresh solo fight observed, 2026-12-03:** on runtime `b0da3a21fad56fc0e112ac18d371e4dd806f6cb2`, the user completed one natural fight on Forever 1.60.1/build 71139, Interface 16001, Lua 5.1. History increased from two to three sessions without clearing older records. The new session lasted 10.180000000007567 seconds (displayed 10.2), captured four casts (three Wrath and one Moonfire), and displayed 23.6 casts/minute. Three sampled intervals had median 2.9 seconds and longest 3.3 seconds. Known declared cost was 110 (60 Wrath + 50 Moonfire), not observed mana spending.
+
+The actual schema-2 JSON identified addon 1.3.0-beta.1, complete cast and cost capture, unavailable mana and FSR, `partial=true`, zero omitted events and one initial time-zero mana/restricted gap. Actual gain, spending and FSR summaries were null. No Lua error was observed; Font 12 and preferences remained unchanged. This qualifies cast-first capture and populated cadence in this one restricted-mana fight. Readable-mana forecasts, real group transitions, intense-combat performance, combat taint and accessibility remain unqualified.
 
 ### Observed 1.2.0 baseline, not new-candidate qualification
 
@@ -37,9 +39,9 @@ Bounded public-player research found requests for clearer visual timing and quie
 
 Preserving eligible casts and nullable resource provenance is an engineering inference that supports dependable timing. Players did not explicitly request this implementation or schema. It does not justify restricted-value reconstruction, source-specific mana attribution, damage estimates or universal optimal-gear claims.
 
-### Remaining candidate gates
+### Release identity and remaining qualification limits
 
-Observe and inspect a fresh user-initiated solo fight without clearing history or forcing combat/group actions. Bind final source/CI, package Git-blob identity, extracted-package consumption and release assets to the reviewed revision before publication. Reconcile any additional audit or negative-baseline evidence with the final source. Broader readable-mana accuracy, real group transitions, combat taint, accessibility and representative intense-combat performance require separate evidence; no passing mock or prior-release UI result supplies those claims.
+Release notes and SHA256SUMS identify the final reviewed release revision and assets separately from the runtime tested above. Release preparation verifies Git-blob identity, strict package inventory and extracted-package consumption against that revision. Broader readable-mana accuracy, real group transitions, combat taint, accessibility and representative intense-combat performance require separate evidence; neither the single observed fight nor passing mocks supplies those claims.
 
 ## Prior native hotfix evidence
 
