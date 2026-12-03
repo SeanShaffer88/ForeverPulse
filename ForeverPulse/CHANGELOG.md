@@ -1,6 +1,8 @@
 # ForeverPulse Changelog
 
-## Unreleased
+## 1.1.1-beta.1 — 2026-12-03
+
+Beta release for WoW Forever Interface 16001. Live-client compatibility, native UI behavior, taint and performance remain unverified.
 
 - Reconcile mana once regardless of power/cast event order; preserve observed five-second-rule timestamps.
 - Stop at group join, retain the solo portion, and resume a fresh session when leaving a group in combat.

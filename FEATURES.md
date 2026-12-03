@@ -39,3 +39,7 @@
 
 - WoW Forever blocks addons from reading combat-log events.
 - Per-spell damage, output-per-mana, and wand uptime are shown as unavailable. The addon does not guess these numbers.
+
+## Beta status
+
+Version 1.1.1-beta.1 targets WoW Forever Interface 16001. Offline regression and grammar checks passed; live-client behavior, native resizing, taint and performance remain unverified.
