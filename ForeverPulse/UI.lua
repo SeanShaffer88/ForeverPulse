@@ -179,9 +179,29 @@ local function CreateKPICard(parent, title, width)
     return card
 end
 
+local function LayoutSpellColumns(frame, spell, casts, spent, output, efficiency)
+    -- Share the same fixed numeric columns between table headings and every row.
+    local right = 8
+    for _, column in ipairs({ { efficiency, 54 }, { output, 90 }, { spent, 74 }, { casts, 54 } }) do
+        local text, width = column[1], column[2]
+        text:ClearAllPoints()
+        text:SetPoint("RIGHT", frame, "RIGHT", -right, 0)
+        text:SetWidth(width)
+        text:SetJustifyH("RIGHT")
+        text:SetWordWrap(false)
+        text:SetMaxLines(1)
+        right = right + width + 6
+    end
+    spell:ClearAllPoints()
+    spell:SetPoint("LEFT", frame, "LEFT", 8, 0)
+    spell:SetWidth(math.max(80, frame:GetWidth() - right - 16))
+end
+
 local function BuildExportModal()
     local updateExportLayout
-    exportFrame = CreateFrame("Frame", "ForeverPulseExportFrame", UIParent, "BackdropTemplate")
+    -- Publish the shared frame only after every construction step succeeds.
+    local exportFrame = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+    exportFrame:Hide()
     exportFrame:SetPoint("CENTER")
     exportFrame:SetFrameStrata("DIALOG")
     exportFrame:EnableMouse(true)
@@ -193,7 +213,6 @@ local function BuildExportModal()
         if updateExportLayout then updateExportLayout() end
     end)
     ApplyGruvboxBackdrop(exportFrame, NS.Colors.bgPrimary, NS.Colors.crimson)
-    table.insert(UISpecialFrames, "ForeverPulseExportFrame")
 
     local header = CreateFrame("Frame", nil, exportFrame, "BackdropTemplate")
     header:SetPoint("TOPLEFT", 1, -1)
@@ -229,7 +248,6 @@ local function BuildExportModal()
     editBox:SetFontObject("ChatFontNormal")
     editBox:SetWidth(520)
     editBox:SetHeight(300)
-    editBox:SetWordWrap(true)
     editBox:SetAutoFocus(false)
     editBox:SetTextColor(unpack(NS.Colors.textPrimary))
     editBox:SetScript("OnEscapePressed", function() exportFrame:Hide() end)
@@ -275,6 +293,7 @@ local function BuildExportModal()
     ApplyFontScale(exportFrame, fontSize / 12)
     updateExportLayout()
     exportFrame:Hide()
+    return exportFrame
 end
 
 function NS.GetDisplayedSession()
@@ -290,7 +309,10 @@ end
 
 function NS.ShowExportModal()
     if not exportFrame then
-        BuildExportModal()
+        local candidate = BuildExportModal()
+        exportFrame = candidate
+        _G.ForeverPulseExportFrame = candidate
+        table.insert(UISpecialFrames, "ForeverPulseExportFrame")
     end
     exportFrame:Show()
     exportFrame.Layout()
@@ -329,6 +351,8 @@ function NS.InitUI()
     local brand = header:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     brand:SetPoint("LEFT", 10, 0)
     brand:SetText("|cffcc241dFOREVER|r|cffebdbb2PULSE|r")
+    brand:SetWordWrap(false)
+    brand:SetMaxLines(1)
 
     local statusText = header:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     statusText:SetPoint("LEFT", brand, "RIGHT", 12, 0)
@@ -361,16 +385,16 @@ function NS.InitUI()
     -- 4 KPI Cards Row
     local cardWidth = 130
     local gap = 6
-    local kpiGain = CreateKPICard(mainFrame, "GAIN / MIN", cardWidth)
+    local kpiGain = CreateKPICard(mainFrame, "Gain/min", cardWidth)
     kpiGain:SetPoint("TOPLEFT", 10, -68)
 
-    local kpiNet = CreateKPICard(mainFrame, "NET / MIN", cardWidth)
+    local kpiNet = CreateKPICard(mainFrame, "Net/min", cardWidth)
     kpiNet:SetPoint("LEFT", kpiGain, "RIGHT", gap, 0)
 
-    local kpiFSR = CreateKPICard(mainFrame, "5-SEC REGEN", cardWidth)
+    local kpiFSR = CreateKPICard(mainFrame, "FSR", cardWidth)
     kpiFSR:SetPoint("LEFT", kpiNet, "RIGHT", gap, 0)
 
-    local kpiWand = CreateKPICard(mainFrame, "WAND UPTIME", cardWidth)
+    local kpiWand = CreateKPICard(mainFrame, "Wand", cardWidth)
     kpiWand:SetPoint("LEFT", kpiFSR, "RIGHT", gap, 0)
 
     mainFrame.kpiGain = kpiGain
@@ -402,7 +426,7 @@ function NS.InitUI()
 
     local hOut = tblHeader:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     hOut:SetPoint("RIGHT", -65, 0)
-    hOut:SetText("Est. Out")
+    hOut:SetText("Output")
     hOut:SetTextColor(unpack(NS.Colors.textMuted))
 
     local hEff = tblHeader:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
@@ -466,13 +490,13 @@ function NS.InitUI()
     mainFrame.tableHeader = tblHeader
 
     local btnSpellPrev = CreateStyledButton(mainFrame, "< Spells", 92, 26, false)
-    btnSpellPrev:SetPoint("BOTTOMLEFT", 10, 46)
+    btnSpellPrev:SetPoint("BOTTOMLEFT", 10, 82)
     btnSpellPrev:SetScript("OnClick", function()
         spellPage = math.max(1, spellPage - 1)
         NS.RefreshUI()
     end)
     local btnSpellNext = CreateStyledButton(mainFrame, "Spells >", 92, 26, false)
-    btnSpellNext:SetPoint("BOTTOMRIGHT", -10, 46)
+    btnSpellNext:SetPoint("BOTTOMRIGHT", -10, 82)
     btnSpellNext:SetScript("OnClick", function()
         spellPage = spellPage + 1
         NS.RefreshUI()
@@ -486,7 +510,7 @@ function NS.InitUI()
     mainFrame.spellRange = spellRange
 
     -- Footer Bar
-    local btnPrev = CreateStyledButton(mainFrame, "Prev", 44, 26, false)
+    local btnPrev = CreateStyledButton(mainFrame, "Prev", 60, 26, false)
     btnPrev:SetPoint("BOTTOMLEFT", 10, 10)
     btnPrev:SetScript("OnClick", function()
         if ForeverPulseDB.sessions and selectedIndex < #ForeverPulseDB.sessions then
@@ -495,7 +519,7 @@ function NS.InitUI()
         end
     end)
 
-    local btnNext = CreateStyledButton(mainFrame, "Next", 44, 26, false)
+    local btnNext = CreateStyledButton(mainFrame, "Next", 60, 26, false)
     btnNext:SetPoint("LEFT", btnPrev, "RIGHT", 4, 0)
     btnNext:SetScript("OnClick", function()
         if selectedIndex > 1 then
@@ -504,7 +528,7 @@ function NS.InitUI()
         end
     end)
 
-    local btnAuto = CreateStyledButton(mainFrame, "Auto: ON", 76, 26, false)
+    local btnAuto = CreateStyledButton(mainFrame, "Auto: ON", 100, 26, false)
     btnAuto:SetPoint("LEFT", btnNext, "RIGHT", 8, 0)
     btnAuto:SetScript("OnClick", function()
         ForeverPulseDB.autoShowAfterCombat = not ForeverPulseDB.autoShowAfterCombat
@@ -513,16 +537,17 @@ function NS.InitUI()
     mainFrame.btnAuto = btnAuto
 
     local fontLabel = mainFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    fontLabel:SetPoint("LEFT", btnAuto, "RIGHT", 8, 0)
+    fontLabel:SetPoint("BOTTOMLEFT", mainFrame, "BOTTOM", -104, 46)
     fontLabel:SetText("Font")
     fontLabel:SetTextColor(unpack(NS.Colors.textMuted))
-    fontLabel:SetWidth(32)
+    fontLabel:SetWidth(56)
+    fontLabel:SetHeight(26)
     fontLabel:SetWordWrap(false)
     fontLabel:SetMaxLines(1)
 
     local fontSlider = CreateFrame("Slider", nil, mainFrame)
     fontSlider:SetPoint("LEFT", fontLabel, "RIGHT", 2, 0)
-    fontSlider:SetSize(58, 18)
+    fontSlider:SetSize(104, 18)
     fontSlider:SetOrientation("HORIZONTAL")
     fontSlider:SetMinMaxValues(10, 18)
     fontSlider:SetValueStep(1)
@@ -539,7 +564,8 @@ function NS.InitUI()
 
     local fontValue = mainFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     fontValue:SetPoint("LEFT", fontSlider, "RIGHT", 4, 0)
-    fontValue:SetWidth(24)
+    fontValue:SetWidth(40)
+    fontValue:SetHeight(26)
     fontValue:SetWordWrap(false)
     fontValue:SetMaxLines(1)
     fontValue:SetJustifyH("LEFT")
@@ -565,18 +591,20 @@ function NS.InitUI()
     end)
     mainFrame.fontSlider = fontSlider
 
-    local btnClear = CreateStyledButton(mainFrame, "Clear", 54, 26, false)
-    btnClear:SetPoint("RIGHT", -80, 0)
+    local btnClear = CreateStyledButton(mainFrame, "Clear", 70, 26, false)
+    btnClear:SetPoint("RIGHT", -106, 0)
     btnClear:SetPoint("BOTTOM", btnPrev, "BOTTOM", 0, 0)
     btnClear:SetScript("OnClick", function() NS.ClearHistory() end)
 
-    local btnExport = CreateStyledButton(mainFrame, "Export", 64, 26, true)
+    local btnExport = CreateStyledButton(mainFrame, "Export", 88, 26, true)
     btnExport:SetPoint("BOTTOMRIGHT", -10, 10)
     btnExport:SetScript("OnClick", function()
         NS.ShowExportModal()
     end)
 
     mainFrame.Layout = function()
+        brand:SetWidth(math.ceil(brand:GetStringWidth()) + 4)
+        LayoutSpellColumns(tblHeader, hSpell, hCasts, hCost, hOut, hEff)
         local cardWidth = (mainFrame:GetWidth() - 38) / 4
         kpiGain:SetWidth(cardWidth)
         kpiNet:SetWidth(cardWidth)
@@ -606,7 +634,7 @@ function NS.InitUI()
         tblHeader:SetPoint("TOPRIGHT", -10, headerTop)
         listFrame:ClearAllPoints()
         listFrame:SetPoint("TOPLEFT", 10, headerTop - headerHeight - 1)
-        listFrame:SetPoint("BOTTOMRIGHT", -10, 80)
+        listFrame:SetPoint("BOTTOMRIGHT", -10, 116)
 
         local rowHeight = math.max(24, math.floor(fontSize * 2.2 + 0.5))
         for i, row in ipairs(mainFrame.rows) do
@@ -614,7 +642,7 @@ function NS.InitUI()
             row:SetPoint("TOPLEFT", 4, -4 - ((i - 1) * rowHeight))
             row:SetPoint("TOPRIGHT", -4, -4 - ((i - 1) * rowHeight))
             row:SetHeight(rowHeight)
-            row.spell:SetWidth(math.max(100, row:GetWidth() - 260))
+            LayoutSpellColumns(row, row.spell, row.casts, row.cost, row.out, row.eff)
         end
         mainFrame.visibleRows = math.min(#mainFrame.rows, math.max(1, math.floor((listFrame:GetHeight() - 8) / rowHeight)))
         emptyHint:SetWidth(math.max(120, listFrame:GetWidth() - 32))

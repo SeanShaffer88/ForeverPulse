@@ -1,5 +1,14 @@
 # ForeverPulse Changelog
 
+## 1.1.1-beta.2 — 2026-12-03
+
+- Remove the unsupported EditBox word-wrap method observed on Forever build 71139.
+- Publish the export window only after successful construction; failed attempts can retry cleanly.
+- Give Font its own row, enlarge session controls and align readable numeric columns at Font 18.
+- Measure the title width and use compact KPI headings without shrinking text.
+- Reject unsupported EditBox methods in offline mocks and exercise export construction, modes and retries.
+
+
 ## 1.1.1-beta.1 — 2026-12-03
 
 Beta release for WoW Forever Interface 16001. Live-client compatibility, native UI behavior, taint and performance remain unverified.

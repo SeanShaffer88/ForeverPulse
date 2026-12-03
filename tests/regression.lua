@@ -82,9 +82,16 @@ x=fresh();x:at(1);x:join();x:finish(2);x:leave();equal(x:session(),nil,'leave af
 local objects={}
 local methods={}
 local noop=function() end
+local editBoxAllowed={GetObjectType=true,SetScript=true,GetFont=true,SetFont=true,SetFontObject=true,
+    SetWidth=true,SetHeight=true,GetWidth=true,GetHeight=true,SetMultiLine=true,SetAutoFocus=true,
+    SetTextColor=true,GetText=true,SetText=true,HighlightText=true,SetFocus=true,GetRegions=true,GetChildren=true}
+local failNextEditBox=false
 local function object(kind,parent,name)
     local o={kind=kind,parent=parent,children={},regions={},scripts={},points={},shown=true,fontHeight=12,name=name}
-    setmetatable(o,{__index=function(_,key) return methods[key] or (key:match('^%u') and noop or nil) end})
+    setmetatable(o,{__index=function(_,key)
+        if kind=='EditBox' and key:match('^%u') and not editBoxAllowed[key] then return nil end
+        return methods[key] or (key:match('^%u') and noop or nil)
+    end})
     objects[#objects+1]=o
     if parent then table.insert((kind=='FontString' or kind=='Texture') and parent.regions or parent.children,o) end
     return o
@@ -122,6 +129,13 @@ function methods:GetChildren() return table.unpack(self.children) end
 function methods:GetFont() return 'audit-font',self.fontHeight,'' end
 function methods:SetFont(_,height) self.fontHeight=height end
 function methods:SetFontObject() self.fontHeight=12 end
+function methods:SetTextColor()
+    if self.failFont then error('injected EditBox text setup failure') end
+end
+function methods:GetStringWidth()
+    local text=(self.text or ''):gsub('|c%x%x%x%x%x%x%x%x',''):gsub('|r','')
+    return #text*self.fontHeight*0.58
+end
 function methods:SetText(v) self.text=tostring(v) end
 function methods:GetText() return self.text or '' end
 function methods:SetEnabled(v) self.enabled=v end
@@ -140,8 +154,14 @@ local uiParent=object('Frame');uiParent:SetSize(1000,700)
 local named={}
 local env=setmetatable({unpack=table.unpack,UIParent=uiParent,UISpecialFrames={},
     ForeverPulseDB={width=99999,height='bad',exportWidth=-1,exportHeight=99999,point='CENTER',relativePoint='CENTER',xOfs=0,yOfs=0,fontSize=18,sessions={},autoShowAfterCombat=true},
-    CreateFrame=function(kind,name,parent) local o=object(kind,parent,name);if name then named[name]=o end;return o end,
+    CreateFrame=function(kind,name,parent)
+        local o=object(kind,parent,name)
+        if kind=='EditBox' and failNextEditBox then o.failFont=true;failNextEditBox=false end
+        if name then named[name]=o end
+        return o
+    end,
     GetTime=function() return 0 end},{__index=_G})
+env._G=env
 local NS={GetTrackerStatus=function() return 'READY',{1,1,1} end}
 assert(loadfile(root..'/Data.lua','t',env))('ForeverPulse',NS)
 local current
@@ -154,6 +174,34 @@ equal(main:GetWidth(),960,'oversized restored width clamped');equal(main:GetHeig
 main:SetSize(560,390);main.Layout()
 equal(main.visibleRows>=1,true,'minimum window/font18 retains visible row')
 equal(main.btnSpellPrev.enabled,false,'empty pager previous disabled');equal(main.btnSpellNext.enabled,false,'empty pager next disabled')
+-- Construction failure must propagate without publishing a partial shared export frame.
+failNextEditBox=true
+local built,err=pcall(NS.ShowExportModal)
+print('Observed construction failure: '..tostring(err))
+equal(built,false,'export construction failure propagates')
+equal(tostring(err):find('injected EditBox')~=nil,true,'construction reports original failure')
+equal(env.ForeverPulseExportFrame,nil,'failed construction never publishes global')
+equal(#env.UISpecialFrames,1,'failed construction never registers Escape frame')
+main.fontSlider:SetValue(10)
+NS.ShowExportModal()
+local export=env.ForeverPulseExportFrame
+equal(export~=nil,true,'retry publishes complete export frame')
+equal(export.editBox.SetWordWrap,nil,'strict EditBox excludes unsupported SetWordWrap')
+equal(export.editBox.fontHeight,10,'font change before construction applies to export')
+equal(export.editBox:GetText(),'ForeverPulse: no session selected.','empty history export constructs')
+equal(#env.UISpecialFrames,2,'successful construction registers Escape once')
+export:Hide();NS.ShowExportModal()
+equal(env.ForeverPulseExportFrame,export,'reopen reuses complete cached export')
+equal(#env.UISpecialFrames,2,'reopen never duplicates Escape registration')
+local modeButtons={}
+for _,button in ipairs(export.children) do
+    if button.label then modeButtons[button.label:GetText()]=button end
+end
+modeButtons.Markdown.scripts.OnClick()
+equal(export.editBox:GetText(),'No session selected.','empty history Markdown mode')
+modeButtons.CSV.scripts.OnClick()
+equal(export.editBox:GetText(),'target,zone,duration_seconds,spell,casts,mana_spent,output,output_per_mana','empty history CSV mode')
+modeButtons['Plain Text'].scripts.OnClick()
 current={duration=10,spells={}}
 for i=1,47 do current.spells[tostring(i)]={label=string.format('Spell %02d',i),casts=48-i,actualSpent=i} end
 env.ForeverPulseDB.sessions[1]=current
@@ -168,9 +216,18 @@ local count=0;for _ in pairs(seen) do count=count+1 end
 equal(count,47,'pager reaches all spells beyond twenty');equal(main.btnSpellNext.enabled,false,'last page next disabled')
 main.fontSlider:SetValue(10);equal(main.spellRange:GetText():match('Spells 1%-')~=nil,true,'font change resets spell page')
 NS.ShowExportModal()
-local export=named.ForeverPulseExportFrame
+export=env.ForeverPulseExportFrame
 equal(export.resizable,true,'export explicitly resizable');equal(export:GetWidth(),440,'undersized export restored width bounded');equal(export:GetHeight(),660,'export restored height viewport bounded')
 main.fontSlider:SetValue(18);equal(export.editBox.fontHeight,18,'export body scales to font18')
+for _,button in ipairs(main.children) do
+    if button.label then equal(button.label:GetWidth()>=button.label:GetStringWidth(),true,'font18 button label fits '..button.label:GetText()) end
+end
+for _,text in ipairs(main.tableHeader.regions) do
+    if text.kind=='FontString' then equal(text:GetWidth()>=text:GetStringWidth(),true,'font18 heading fits '..text:GetText()) end
+end
+modeButtons.Markdown.scripts.OnClick();equal(export.editBox:GetText():find('| Spell |',1,true)~=nil,true,'populated Markdown export')
+modeButtons.CSV.scripts.OnClick();equal(export.editBox:GetText():find('Spell 01',1,true)~=nil,true,'populated CSV export')
+modeButtons['Plain Text'].scripts.OnClick();equal(export.editBox:GetText():find('ForeverPulse session',1,true)~=nil,true,'populated plain export')
 main.fontSlider:SetValue(10);main.fontSlider:SetValue(18);equal(export.editBox.fontHeight,18,'font scale never compounds')
 for _,grip in ipairs(main.children) do
     if grip.scripts.OnMouseDown and grip.scripts.OnMouseUp then

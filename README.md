@@ -12,7 +12,7 @@ Docs: [Features](FEATURES.md) · [Description](DESCRIPTION.md) · [Changelog](CH
 - Saves up to 100 sessions in `ForeverPulseDB`.
 - Exports a session as plain text, Markdown, or CSV.
 
-## Version 1.1.1-beta.1
+## Version 1.1.1-beta.2
 
 - Resize the tracker and export windows from the bottom-right corner.
 - Change text size with the Font slider, from 10 to 18.
@@ -21,7 +21,7 @@ Docs: [Features](FEATURES.md) · [Description](DESCRIPTION.md) · [Changelog](CH
 ## Install
 
 1. Close World of Warcraft.
-2. Download `ForeverPulse-1.1.1-beta.1.zip` and unzip it.
+2. Download `ForeverPulse-1.1.1-beta.2.zip` and unzip it.
 3. Copy the `ForeverPulse` folder into the WoW Forever client's `Interface/AddOns` folder.
 4. Start the game and enable **ForeverPulse** in the AddOns list.
 5. Use `/fp` or `/foreverpulse` to open or hide the tracker.
@@ -36,7 +36,7 @@ Use `/fp clear` to delete the saved and current sessions. It asks you to confirm
 
 ## Files
 
-- `ForeverPulse/ForeverPulse.toc` — addon metadata, interface 16001, version 1.1.1-beta.1
+- `ForeverPulse/ForeverPulse.toc` — addon metadata, interface 16001, version 1.1.1-beta.2
 - `ForeverPulse/Data.lua` — session data and export helpers
 - `ForeverPulse/Core.lua` — combat and mana tracking
 - `ForeverPulse/UI.lua` — tracker and export windows

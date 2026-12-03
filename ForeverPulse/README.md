@@ -1,4 +1,4 @@
-# ForeverPulse 1.1.1-beta.1
+# ForeverPulse 1.1.1-beta.2
 
 ForeverPulse is a World of Warcraft Forever addon for tracking solo combat sessions. It saves up to 100 sessions and reports mana gain and spend, five-second-rule time, spell casts, and spell mana costs.
 
