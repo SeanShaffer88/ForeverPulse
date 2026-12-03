@@ -132,9 +132,12 @@ function methods:SetFontObject() self.fontHeight=12 end
 function methods:SetTextColor()
     if self.failFont then error('injected EditBox text setup failure') end
 end
-function methods:GetStringWidth()
+function methods:GetUnboundedStringWidth()
     local text=(self.text or ''):gsub('|c%x%x%x%x%x%x%x%x',''):gsub('|r','')
     return #text*self.fontHeight*0.58
+end
+function methods:GetStringWidth()
+    return math.min(self:GetUnboundedStringWidth(),self.width or math.huge)
 end
 function methods:SetText(v) self.text=tostring(v) end
 function methods:GetText() return self.text or '' end
@@ -218,12 +221,23 @@ main.fontSlider:SetValue(10);equal(main.spellRange:GetText():match('Spells 1%-')
 NS.ShowExportModal()
 export=env.ForeverPulseExportFrame
 equal(export.resizable,true,'export explicitly resizable');equal(export:GetWidth(),440,'undersized export restored width bounded');equal(export:GetHeight(),660,'export restored height viewport bounded')
+main.fontSlider:SetValue(12)
+local brand
+for _,child in ipairs(main.children) do
+    for _,region in ipairs(child.regions) do
+        if region.text and region.text:find('FOREVER',1,true) then brand=region end
+    end
+end
+assert(brand,'expected main title region')
+local narrowTitleWidth=brand:GetWidth()
 main.fontSlider:SetValue(18);equal(export.editBox.fontHeight,18,'export body scales to font18')
+equal(brand:GetWidth()>narrowTitleWidth,true,'title grows after font12 to18')
+equal(brand:GetWidth()>=brand:GetUnboundedStringWidth(),true,'title reserves full unbounded width')
 for _,button in ipairs(main.children) do
-    if button.label then equal(button.label:GetWidth()>=button.label:GetStringWidth(),true,'font18 button label fits '..button.label:GetText()) end
+    if button.label then equal(button.label:GetWidth()>=button.label:GetUnboundedStringWidth(),true,'font18 button label fits '..button.label:GetText()) end
 end
 for _,text in ipairs(main.tableHeader.regions) do
-    if text.kind=='FontString' then equal(text:GetWidth()>=text:GetStringWidth(),true,'font18 heading fits '..text:GetText()) end
+    if text.kind=='FontString' then equal(text:GetWidth()>=text:GetUnboundedStringWidth(),true,'font18 heading fits '..text:GetText()) end
 end
 modeButtons.Markdown.scripts.OnClick();equal(export.editBox:GetText():find('| Spell |',1,true)~=nil,true,'populated Markdown export')
 modeButtons.CSV.scripts.OnClick();equal(export.editBox:GetText():find('Spell 01',1,true)~=nil,true,'populated CSV export')

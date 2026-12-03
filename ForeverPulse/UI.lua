@@ -603,7 +603,7 @@ function NS.InitUI()
     end)
 
     mainFrame.Layout = function()
-        brand:SetWidth(math.ceil(brand:GetStringWidth()) + 4)
+        brand:SetWidth(math.ceil(brand:GetUnboundedStringWidth()) + 4)
         LayoutSpellColumns(tblHeader, hSpell, hCasts, hCost, hOut, hEff)
         local cardWidth = (mainFrame:GetWidth() - 38) / 4
         kpiGain:SetWidth(cardWidth)
