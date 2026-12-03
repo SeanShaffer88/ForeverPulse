@@ -14,6 +14,9 @@ local function fresh()
     time=function() return 100000+math.floor(t) end,
     IsInGroup=function() return grouped end,
     UnitPower=function() return mana end,
+    UnitPowerMax=function() return 1000 end,
+    issecretvalue=function() return false end,
+    issecrettable=function() return false end,
     UnitName=function() return 'Audit Target' end,
     GetRealZoneText=function() return 'Audit Zone' end,
     GetZoneText=function() return 'Audit Zone' end,
@@ -24,7 +27,9 @@ local function fresh()
     C_Timer={After=function(delay,callback) timers[#timers+1]={at=t+delay,callback=callback} end},
     SlashCmdList={},
   },{__index=_G})
+  assert(loadfile(root..'/Safety.lua','t',env))('ForeverPulse',NS)
   assert(loadfile(root..'/Data.lua','t',env))('ForeverPulse',NS)
+  assert(loadfile(root..'/Analytics.lua','t',env))('ForeverPulse',NS)
   assert(loadfile(root..'/Core.lua','t',env))('ForeverPulse',NS)
   local x={}
   function x:event(name,...) if registered[name] then handler(frame,name,...) end end
@@ -33,7 +38,7 @@ local function fresh()
   function x:cast() self:event('UNIT_SPELLCAST_SUCCEEDED','player','audit-cast',123) end
   function x:join() grouped=true; self:event('GROUP_ROSTER_UPDATE') end
   function x:leave() grouped=false; self:event('GROUP_ROSTER_UPDATE') end
-  function x:session() return NS.currentSession end
+  function x:session() local session,live=NS.GetActiveOrLatestSession();return live and session or nil end
   function x:clear() NS.ResetCurrentSession() end
   function x:start() self:event('PLAYER_REGEN_DISABLED') end
   function x:history() return env.ForeverPulseDB.sessions end
@@ -54,6 +59,7 @@ local function equal(actual, expected, name)
         name..': expected '..tostring(expected)..', got '..tostring(actual))
     checks=checks+1; print('PASS '..name)
 end
+if not _G.FOREVERPULSE_UI_ONLY then
 local x=fresh(); x:at(1); x:cast(); x:at(1.1); x:power(900); x:at(1.2); x:power(850)
 equal(x:finish(2).manaSpent,150,'normal cast-before-power control')
 x=fresh(); x:at(1); x:power(900); x:at(1.1); x:cast(); x:at(1.2); x:power(850)
@@ -79,11 +85,12 @@ equal(x:finish(5).manaSpent,100,'postgroup baseline excludes grouped mana change
 x=fresh();x:at(1);x:join();x:finish(2);x:leave();equal(x:session(),nil,'leave after regen-enabled never restarts')
 
 -- Frame mocks exercise actual UI code, not a parallel pagination implementation.
+end
 local objects={}
 local methods={}
 local noop=function() end
 local editBoxAllowed={GetObjectType=true,SetScript=true,GetFont=true,SetFont=true,SetFontObject=true,
-    SetWidth=true,SetHeight=true,GetWidth=true,GetHeight=true,SetMultiLine=true,SetAutoFocus=true,
+    SetPoint=true,SetSize=true,SetWidth=true,SetHeight=true,GetWidth=true,GetHeight=true,SetMultiLine=true,SetAutoFocus=true,
     SetTextColor=true,GetText=true,SetText=true,HighlightText=true,SetFocus=true,GetRegions=true,GetChildren=true}
 local failNextEditBox=false
 local function object(kind,parent,name)
@@ -170,15 +177,34 @@ local env=setmetatable({unpack=table.unpack,UIParent=uiParent,UISpecialFrames={}
         if name then named[name]=o end
         return o
     end,
-    GetTime=function() return 0 end},{__index=_G})
+    GetTime=function() return 0 end,
+    issecretvalue=function() return false end, issecrettable=function() return false end},{__index=_G})
 env._G=env
 local NS={GetTrackerStatus=function() return 'READY',{1,1,1} end}
+assert(loadfile(root..'/Safety.lua','t',env))('ForeverPulse',NS)
 assert(loadfile(root..'/Data.lua','t',env))('ForeverPulse',NS)
+local analysis={state='learning',scope='continuous-solo',reservePercent=20,readinessPercent=80,
+ pace={state='learning',reason='insufficient-data',sampleCount=0,windowSeconds=0},
+ recovery={state='learning',reason='insufficient-data',sampleCount=0,windowSeconds=0},
+ pacing={paidCastCount=0,observedSeconds=0,nearResetGaps=0,partial=true},alerts={}}
+local settings={enabled=true,reservePercent=20,readinessPercent=80,runwaySeconds=15,runwayEnabled=false}
+NS.GetAnalysisSnapshot=function() return analysis end
+NS.GetAlertSettings=function() local copy={};for k,v in pairs(settings) do copy[k]=v end;return copy end
+NS.SetAlertSettings=function(candidate)
+ if not candidate.reservePercent or not candidate.readinessPercent or not candidate.runwaySeconds then return false,'invalid-type' end
+ if candidate.readinessPercent < candidate.reservePercent+10 then return false,'invalid-order' end
+ if candidate.reservePercent%1~=0 or candidate.reservePercent<0 or candidate.reservePercent>90 or candidate.readinessPercent%1~=0 or candidate.readinessPercent>100 or candidate.runwaySeconds%1~=0 or candidate.runwaySeconds<5 or candidate.runwaySeconds>120 then return false,'invalid-range' end
+ settings=candidate;return true
+end
+NS.ExportSessionJSON=function() return '{"format":"ForeverPulseCombatLog","sessions":[]}' end
 local current
 NS.GetActiveOrLatestSession=function() return current,false end
+NS.GetSessionSnapshot=function(index) return env.ForeverPulseDB.sessions[index] end
+NS.GetSessionCount=function() return #env.ForeverPulseDB.sessions end
 assert(loadfile(root..'/UI.lua','t',env))('ForeverPulse',NS)
 NS.InitUI()
-local main=named.ForeverPulseMainFrame
+local main=env.ForeverPulseMainFrame
+main.tabs.spells.scripts.OnClick()
 equal(main.resizable,true,'tracker explicitly resizable');equal(main.clamped,true,'tracker screen clamping')
 equal(main:GetWidth(),960,'oversized restored width clamped');equal(main:GetHeight(),390,'invalid restored height defaults')
 main:SetSize(560,390);main.Layout()
@@ -186,10 +212,9 @@ equal(main.visibleRows>=1,true,'minimum window/font18 retains visible row')
 equal(main.btnSpellPrev.enabled,false,'empty pager previous disabled');equal(main.btnSpellNext.enabled,false,'empty pager next disabled')
 -- Construction failure must propagate without publishing a partial shared export frame.
 failNextEditBox=true
-local built,err=pcall(NS.ShowExportModal)
-print('Observed construction failure: '..tostring(err))
-equal(built,false,'export construction failure propagates')
-equal(tostring(err):find('injected EditBox')~=nil,true,'construction reports original failure')
+local built,err=NS.ShowExportModal()
+equal(built,false,'export construction failure contained')
+equal(err,'api-error','construction reports fixed diagnostic reason')
 equal(env.ForeverPulseExportFrame,nil,'failed construction never publishes global')
 equal(#env.UISpecialFrames,1,'failed construction never registers Escape frame')
 main.fontSlider:SetValue(18)
@@ -213,7 +238,7 @@ equal(export.editBox:GetText(),'No session selected.','empty history Markdown mo
 modeButtons.CSV.scripts.OnClick()
 equal(export.editBox:GetText(),'target,zone,duration_seconds,spell,casts,mana_spent,output,output_per_mana','empty history CSV mode')
 modeButtons['Plain Text'].scripts.OnClick()
-current={duration=10,spells={}}
+current={id='ui-fixture',duration=10,spells={}}
 for i=1,47 do current.spells[tostring(i)]={label=string.format('Spell %02d',i),casts=48-i,actualSpent=i} end
 env.ForeverPulseDB.sessions[1]=current
 NS.RefreshUI()
@@ -267,5 +292,8 @@ for _,savedFont in ipairs({18,10}) do
     local freshExport=env.ForeverPulseExportFrame
     equal(freshExport.editBox.fontHeight,12*savedFont/12,'fresh saved-font'..savedFont..' owner scales once')
     equal(freshExport.editBox.internalFont.fontHeight,12*savedFont/12,'fresh saved-font'..savedFont..' internal text scales once')
+end
+if not _G.FOREVERPULSE_UI_SUITE then
+ assert(loadfile((arg[2] or 'C:/Users/Sean Shaffer/Repo/ForeverPulse/tests/fixtures')..'/../ui-analysis.lua'))({NS=NS,env=env,main=main,equal=equal,analysis=analysis,settings=function() return settings end,export=export})
 end
 print(string.format('PASS %d assertions; Lua 5.3 semantic/frame mocks only, no live-client qualification.',checks))

@@ -1,10 +1,12 @@
 ## Interface: 16001
 ## Title: ForeverPulse
-## Notes: Track solo combat mana and spell casts.
-## Author: ForeverPulse
-## Version: 1.1.1-beta.2
+## Notes: Track solo combat mana, recent solo pace and observed recovery.
+## Author: Malikor
+## Version: 1.2.0-beta.1
 ## SavedVariables: ForeverPulseDB
 
+Safety.lua
 Data.lua
+Analytics.lua
 Core.lua
 UI.lua

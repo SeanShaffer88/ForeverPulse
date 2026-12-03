@@ -1,52 +1,53 @@
 # ForeverPulse
 
-**TL;DR:** ForeverPulse tracks your solo fights in WoW: Forever. It records mana gain and spend, five-second-rule time, and every spell you cast with its mana cost. It saves your last 100 sessions and can export any session as plain text, Markdown, or CSV.
+ForeverPulse helps solo mana users in WoW: Forever study combat pacing, plan recovery between pulls, and review their own local recordings. Version **1.2.0-beta.1** adds a live solo outlook, configurable visual alerts, JSON combat records and a standalone offline reviewer.
 
-Docs: [Features](FEATURES.md) · [Description](DESCRIPTION.md) · [Changelog](CHANGELOG.md)
+Docs: [Features](FEATURES.md) · [Description](DESCRIPTION.md) · [Offline tools](docs/OFFLINE.md) · [Changelog](CHANGELOG.md) · [Verification](docs/VERIFICATION.md)
 
-## What it does
+## Live analysis
 
-- Starts a session when you enter combat solo. It does not record in a party or raid.
-- Tracks mana gained, mana spent, five-second-rule time, spell casts, and the mana cost of each spell.
-- Opens the last session when combat ends.
-- Saves up to 100 sessions in `ForeverPulseDB`.
-- Exports a session as plain text, Markdown, or CSV.
+The **Analysis** tab follows your continuous solo mana observations, including recovery outside combat. Recent Solo Pace estimates time to your reserve threshold if the observed pace continues. Stop Spending estimates recovery to your next-pull mana target under the observed recovery conditions. Both display sample counts, observation windows, state and timing information. Ranges describe observed variation; they are not probability intervals or guaranteed outcomes. Learning, paused and unavailable states replace unsupported forecasts.
 
-## Version 1.1.1-beta.2
+Review paid casts per minute, time outside the five-second rule and spends near the rule's reset. The **Alerts** tab controls local visual notifications: reserve and readiness alerts are enabled by default; short-runway alerts are optional. Reserve defaults to 20% mana, readiness to 80%, and runway to 15 seconds. Invalid edits leave saved thresholds intact.
 
-- Resize the tracker and export windows from the bottom-right corner.
-- Change text size with the Font slider, from 10 to 18.
-- Window sizes and text size are saved between sessions.
+## Session review and exports
+
+- Record solo combat sessions. Joining a party or raid saves the solo portion; leaving during combat starts a fresh solo baseline.
+- Keep up to 100 aggregate sessions. Detailed local events are retained for the newest 16 sessions, capped at 512 events per session. Overflow and observation gaps are marked as partial while aggregate tracking continues.
+- Inspect historical spell counts and observed/accounted mana in the **Spells** tab. Unknown spell costs display as unavailable, never free.
+- Export a selected session as plain text, Markdown, CSV or schema-versioned JSON. Select the text and press **Ctrl+C**; the addon does not write local files or use a clipboard API.
+- Resize both windows and choose text sizes from 10 to 18. Window position, sizes and font size persist.
+
+## Offline review and theorycrafting
+
+Open **ForeverPulse-Offline.html** from the release files in a desktop browser. Import or paste an addon JSON export to review mana, casts, five-second windows, cadence and detailed events. Save filtered CSV or validated JSON through explicit browser downloads. No server, account or network connection is needed.
+
+The tool can derive conditional stat weights from manually stored, controlled dummy benchmarks: at least three matched baseline/variant pairs per stat, with matching conditions and one changed stat. Objectives are manually measured DPS or casts per 1,000 mana. Ordinary addon mana/cast recordings cannot establish damage or causal stat weights.
+
+Supply candidate gear and explicit weights to search for the best valid set under those inputs. The search respects supported slot, unique-item and two-hand constraints; capped or cancelled searches report incomplete results. Procs, set effects, interactions and undeclared changes are not simulated. Results do not establish universally optimal gear. See [offline formats and assumptions](docs/OFFLINE.md).
 
 ## Install
 
 1. Close World of Warcraft.
-2. Download `ForeverPulse-1.1.1-beta.2.zip` and unzip it.
-3. Copy the `ForeverPulse` folder into the WoW Forever client's `Interface/AddOns` folder.
-4. Start the game and enable **ForeverPulse** in the AddOns list.
-5. Use `/fp` or `/foreverpulse` to open or hide the tracker.
+2. Download and extract `ForeverPulse-1.2.0-beta.1.zip`. For offline review, also download the standalone `ForeverPulse-Offline.html` release asset (or use its copy under `tools/offline` in a full package).
+3. Copy its `ForeverPulse` folder into the client's `Interface/AddOns` folder.
+4. Start WoW: Forever and enable **ForeverPulse**.
+5. Use `/fp` or `/foreverpulse` to open or hide the window.
 
-Use `/fp clear` to delete the saved and current sessions. It asks you to confirm first.
+Use `/fp clear` to delete current and saved sessions after confirmation. Keep the standalone HTML file outside the AddOns folder for convenient offline review.
 
-## Notes
+## Compatibility and resilience
 
-- The TOC targets WoW Forever interface **16001** (client build **1.60.1.71139**).
-- Mana costs use the game's spell-cost API when available. Mana changes not linked to a spell cost are still counted in the session total.
-- WoW Forever blocks addons from reading combat-log events. Per-spell damage, output-per-mana, and wand uptime cannot be read, so the addon shows them as unavailable instead of guessing.
+The addon targets WoW: Forever Interface **16001**; the observed client baseline is build **1.60.1.71139**. Missing, failing and restricted APIs produce fixed diagnostics and gaps rather than fabricated measurements. Tracking, rendering and export operations have separate error boundaries. This containment reduces disruption; it does not guarantee error-free behavior in every encounter.
 
-## Files
+WoW: Forever restricts combat-log access. These local logs contain readable mana and spell-cast observations, not a complete damage combat log. Damage per spell, output-per-mana and wand uptime remain unavailable. No gameplay automation, chat transmission, external server or telemetry is added.
 
-- `ForeverPulse/ForeverPulse.toc` — addon metadata, interface 16001, version 1.1.1-beta.2
-- `ForeverPulse/Data.lua` — session data and export helpers
-- `ForeverPulse/Core.lua` — combat and mana tracking
-- `ForeverPulse/UI.lua` — tracker and export windows
+Actual offline and live-client evidence, and checks still outstanding for this beta, are recorded in [verification](docs/VERIFICATION.md). Mock tests do not qualify live-client taint or intense-combat performance.
+
+## Source modules
+
+`Safety.lua` contains API guards and bounded diagnostics; `Data.lua` owns snapshots and serialization; `Analytics.lua` calculates the continuous solo outlook; `Core.lua` handles game events and persistence; `UI.lua` renders views and export controls. The standalone reviewer is in `tools/offline/ForeverPulse-Offline.html`.
 
 ## License
 
 MIT — see [LICENSE](LICENSE).
-
-## Beta fixes and verification
-
-Joining a group ends and saves the solo portion; leaving the group during combat starts a fresh solo session. Separate spell paging reaches every spell without changing session selection. Export text follows the Font slider. Resizing is explicitly enabled, with bounded restored sizes.
-
-Offline verification and remaining live-client checks: [developer verification](docs/VERIFICATION.md). This beta targets Interface 16001. Live-client compatibility, native resizing, taint and performance remain unverified.

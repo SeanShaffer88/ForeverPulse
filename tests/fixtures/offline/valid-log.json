@@ -1,0 +1,36 @@
+{
+  "format": "ForeverPulseCombatLog",
+  "schemaVersion": 1,
+  "addonVersion": "fixture-1",
+  "client": {
+    "version": "1.60.1",
+    "build": "71139",
+    "interface": 16001,
+    "lua": "Lua 5.1"
+  },
+  "sessions": [
+    {
+      "id": "synthetic-session-1",
+      "duration": 8,
+      "summary": {
+        "manaGained": 40,
+        "manaSpent": 100,
+        "fsrSeconds": 5,
+        "castCount": 1
+      },
+      "events": [
+        {"sequence": 1, "t": 1, "kind": "cast", "spellId": 1, "cost": 100, "label": "Synthetic spell"},
+        {"sequence": 2, "t": 1, "kind": "mana", "value": 900, "delta": -100, "max": 1000},
+        {"sequence": 3, "t": 1, "kind": "fsr", "active": true},
+        {"sequence": 4, "t": 6, "kind": "fsr", "active": false},
+        {"sequence": 5, "t": 7, "kind": "mana", "value": 940, "delta": 40, "max": 1000}
+      ],
+      "quality": {"partial": false, "omittedEvents": 0, "gaps": 0}
+    }
+  ],
+  "assumptions": [
+    "Synthetic inert fixture, not captured player data.",
+    "Spell cost and mana delta describe the same spend; do not add them twice.",
+    "No damage observation or DPS claim is present."
+  ]
+}
