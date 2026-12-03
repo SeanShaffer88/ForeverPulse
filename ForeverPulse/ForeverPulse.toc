@@ -1,0 +1,10 @@
+## Interface: 16001
+## Title: ForeverPulse
+## Notes: Track solo combat mana and spell casts.
+## Author: ForeverPulse
+## Version: 1.1.0
+## SavedVariables: ForeverPulseDB
+
+Data.lua
+Core.lua
+UI.lua
