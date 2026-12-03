@@ -42,4 +42,4 @@
 
 ## Beta status
 
-Version 1.1.1-beta.1 targets WoW Forever Interface 16001. Offline regression and grammar checks passed; live-client behavior, native resizing, taint and performance remain unverified.
+Version 1.1.1-beta.2 targets WoW Forever Interface 16001. Offline regression and grammar checks passed; live-client behavior, native resizing, taint and performance remain unverified.
