@@ -383,7 +383,8 @@
               class="timeline"
               viewBox="0 0 900 160"
               role="img"
-              aria-label="Mana observations and five-second-rule windows"
+              aria-label="Combat timeline; no recording loaded"
+              aria-describedby="timeline-note"
             >
               <text x="20" y="80" fill="#bdae93">No recording loaded</text>
             </svg>
@@ -690,7 +691,7 @@
           );
           if (
             value.format !== "ForeverPulseCombatLog" ||
-            value.schemaVersion !== 1
+            ![1, 2].includes(value.schemaVersion)
           )
             fail("log", "unsupported format or schema version");
           string(value.addonVersion, 64, "addonVersion");
@@ -719,18 +720,35 @@
             number(s.duration, 0, 604800, p + ".duration");
             keys(
               s.summary,
-              ["manaGained", "manaSpent", "fsrSeconds", "castCount"],
+              [
+                "manaGained",
+                "manaSpent",
+                "fsrSeconds",
+                "castCount",
+                ...(value.schemaVersion === 2
+                  ? ["knownSpellCostTotal", "unknownCostCasts"]
+                  : []),
+              ],
               [],
               p + ".summary",
             );
             for (const k of ["manaGained", "manaSpent"])
-              number(s.summary[k], 0, LIMIT.amount, p + ".summary." + k);
-            number(
-              s.summary.fsrSeconds,
-              0,
-              s.duration,
-              p + ".summary.fsrSeconds",
-            );
+              value.schemaVersion === 2
+                ? nullable(s.summary[k], (v) =>
+                    number(v, 0, LIMIT.amount, p + ".summary." + k),
+                  )
+                : number(s.summary[k], 0, LIMIT.amount, p + ".summary." + k);
+            if (value.schemaVersion === 2)
+              nullable(s.summary.fsrSeconds, (v) =>
+                number(v, 0, s.duration, p + ".summary.fsrSeconds"),
+              );
+            else
+              number(
+                s.summary.fsrSeconds,
+                0,
+                s.duration,
+                p + ".summary.fsrSeconds",
+              );
             number(
               s.summary.castCount,
               0,
@@ -740,7 +758,12 @@
             );
             keys(
               s.quality,
-              ["partial", "omittedEvents", "gaps"],
+              [
+                "partial",
+                "omittedEvents",
+                "gaps",
+                ...(value.schemaVersion === 2 ? ["capture"] : []),
+              ],
               [],
               p + ".quality",
             );
@@ -752,6 +775,68 @@
               !s.quality.partial
             )
               fail(p + ".quality", "omissions and gaps require partial=true");
+            if (value.schemaVersion === 2) {
+              const capture = s.quality.capture;
+              keys(
+                capture,
+                ["casts", "costs", "mana", "fsr"],
+                [],
+                p + ".quality.capture",
+              );
+              for (const dimension of ["casts", "costs", "mana", "fsr"])
+                if (
+                  !["complete", "partial", "unavailable", "legacy"].includes(
+                    capture[dimension],
+                  )
+                )
+                  fail(p, "unsupported capture status");
+              if (
+                Object.values(capture).some(
+                  (status) => status !== "complete",
+                ) &&
+                !s.quality.partial
+              )
+                fail(p, "incomplete capture requires partial=true");
+              for (const [dimension, fields] of [
+                ["mana", ["manaGained", "manaSpent"]],
+                ["fsr", ["fsrSeconds"]],
+              ])
+                for (const field of fields) {
+                  if (
+                    capture[dimension] === "complete" &&
+                    s.summary[field] === null
+                  )
+                    fail(p, "complete resources require numeric summary");
+                  if (
+                    ["unavailable", "legacy"].includes(capture[dimension]) &&
+                    s.summary[field] !== null
+                  )
+                    fail(p, "unavailable or legacy resources require null");
+                }
+              if (
+                (s.summary.manaGained === null) !==
+                (s.summary.manaSpent === null)
+              )
+                fail(p, "mana coverage must qualify both gained and spent");
+              number(
+                s.summary.knownSpellCostTotal,
+                0,
+                LIMIT.amount,
+                p + ".summary.knownSpellCostTotal",
+              );
+              number(
+                s.summary.unknownCostCasts,
+                0,
+                s.summary.castCount,
+                p + ".summary.unknownCostCasts",
+                true,
+              );
+              if (
+                capture.costs === "complete" &&
+                s.summary.unknownCostCasts !== 0
+              )
+                fail(p, "complete costs cannot include unknown-cost casts");
+            }
             let previousSequence = 0,
               previousTime = 0;
             array(s.events, LIMIT.sessionEvents, p + ".events").forEach(
@@ -764,7 +849,10 @@
                   cast: [["spellId", "cost"], ["label"]],
                   mana: [["value", "delta"], ["max"]],
                   fsr: [["active"], []],
-                  gap: [["reason"], []],
+                  gap: [
+                    ["reason", ...(value.schemaVersion === 2 ? ["scope"] : [])],
+                    [],
+                  ],
                 }[e.kind];
                 keys(e, ["sequence", "t", "kind", ...fields[0]], fields[1], q);
                 number(e.sequence, 1, LIMIT.integer, q + ".sequence", true);
@@ -774,6 +862,14 @@
                     q,
                     "events must have increasing sequence and nondecreasing time",
                   );
+                if (
+                  value.schemaVersion === 2 &&
+                  e.kind === "gap" &&
+                  !["mana", "casts", "clock", "context", "detail"].includes(
+                    e.scope,
+                  )
+                )
+                  fail(q, "unsupported gap scope");
                 previousSequence = e.sequence;
                 previousTime = e.t;
                 if (e.kind === "cast") {
@@ -806,6 +902,44 @@
                   fail(q, "unsupported gap reason");
               },
             );
+            if (value.schemaVersion === 2) {
+              const capture = s.quality.capture;
+              const castEvents = s.events.filter((e) => e.kind === "cast");
+              const gapEvents = s.events.filter((e) => e.kind === "gap");
+              if (castEvents.length > s.summary.castCount)
+                fail(p, "recorded casts exceed aggregate count");
+              if (gapEvents.length > s.quality.gaps)
+                fail(p, "recorded gaps exceed quality count");
+              if (
+                castEvents.filter((e) => e.cost === null).length >
+                s.summary.unknownCostCasts
+              )
+                fail(
+                  p,
+                  "recorded unknown costs exceed aggregate unknown-cost count",
+                );
+              if (
+                capture.costs === "complete" &&
+                castEvents.some((e) => e.cost === null)
+              )
+                fail(p, "complete costs conflict with unknown recorded cost");
+              for (const event of gapEvents) {
+                const affected =
+                  event.scope === "mana"
+                    ? ["mana", "fsr"]
+                    : ["clock", "context"].includes(event.scope)
+                      ? ["casts", "mana", "fsr"]
+                      : event.scope === "casts"
+                        ? ["casts"]
+                        : [];
+                if (
+                  affected.some(
+                    (dimension) => capture[dimension] === "complete",
+                  )
+                )
+                  fail(p, "scoped gap conflicts with complete capture");
+              }
+            }
             total += s.events.length;
             if (total > LIMIT.events)
               fail("sessions", "global event limit exceeded");
@@ -815,34 +949,79 @@
         function importLog(text) {
           return validateLog(boundedParse(text));
         }
+        function canPlotFSR(session) {
+          return (
+            !!session.quality.capture &&
+            ["complete", "partial"].includes(session.quality.capture.fsr) &&
+            session.summary.fsrSeconds !== null
+          );
+        }
         function summarizeSession(session) {
-          const gaps = [];
-          let previous = null;
+          const intervals = [];
+          let previous = null,
+            recorded = 0,
+            chainGap = false;
           for (const event of session.events) {
-            if (event.kind === "gap") previous = null;
-            else if (event.kind === "cast") {
-              if (previous !== null) gaps.push(event.t - previous);
+            if (event.kind === "gap" && event.scope !== "mana") {
+              previous = null;
+              chainGap = true;
+            } else if (event.kind === "cast") {
+              recorded++;
+              if (previous !== null) intervals.push(event.t - previous);
               previous = event.t;
             }
           }
-          gaps.sort((a, b) => a - b);
-          const middle = Math.floor(gaps.length / 2);
+          intervals.sort((a, b) => a - b);
+          const middle = Math.floor(intervals.length / 2);
+          const capture = session.quality.capture || {
+            casts: "legacy",
+            costs: "legacy",
+            mana: "legacy",
+            fsr: "legacy",
+          };
+          const completeMana =
+            capture.mana === "complete" &&
+            session.summary.manaGained !== null &&
+            session.summary.manaSpent !== null;
           return {
-            castIntervals: gaps.length,
-            medianCastInterval: gaps.length
-              ? gaps.length % 2
-                ? gaps[middle]
-                : (gaps[middle - 1] + gaps[middle]) / 2
+            castCount: session.summary.castCount,
+            duration: session.duration,
+            intervalCount: intervals.length,
+            castIntervals: intervals.length,
+            medianInterval: intervals.length
+              ? intervals.length % 2
+                ? intervals[middle]
+                : (intervals[middle - 1] + intervals[middle]) / 2
               : null,
-            longestCastInterval: gaps.length ? gaps.at(-1) : null,
-            castsPerMinute: session.duration
-              ? (session.summary.castCount * 60) / session.duration
+            longestInterval: intervals.length ? intervals.at(-1) : null,
+            medianCastInterval: intervals.length
+              ? intervals.length % 2
+                ? intervals[middle]
+                : (intervals[middle - 1] + intervals[middle]) / 2
               : null,
-            netManaPerSecond: session.duration
-              ? (session.summary.manaGained - session.summary.manaSpent) /
-                session.duration
-              : null,
-            partial: session.quality.partial,
+            longestCastInterval: intervals.length ? intervals.at(-1) : null,
+            castsPerMinute:
+              session.duration > 0
+                ? (session.summary.castCount * 60) / session.duration
+                : null,
+            netManaPerSecond:
+              session.duration > 0 && completeMana
+                ? (session.summary.manaGained - session.summary.manaSpent) /
+                  session.duration
+                : null,
+            fsrPercent:
+              session.duration > 0 &&
+              capture.fsr === "complete" &&
+              session.summary.fsrSeconds !== null
+                ? (session.summary.fsrSeconds * 100) / session.duration
+                : null,
+            partial:
+              capture.casts !== "complete" ||
+              session.quality.omittedEvents > 0 ||
+              chainGap ||
+              recorded < session.summary.castCount,
+            capture,
+            legacy: !session.quality.capture,
           };
         }
         function csvCell(v) {
@@ -868,6 +1047,7 @@
             "max",
             "active",
             "reason",
+            "scope",
           ];
           return [
             fields.join(","),
@@ -1444,6 +1624,7 @@
           importLog,
           validateLog,
           summarizeSession,
+          canPlotFSR,
           boundedParse,
           eventsCSV,
           deriveWeights,
@@ -1482,6 +1663,7 @@
           $(id).classList.toggle("error", error);
         }
         function fmt(n) {
+          if (n === null || n === undefined) return "Unavailable";
           return Number.isInteger(n)
             ? String(n)
             : Number(n.toFixed(3)).toLocaleString("en-US");
@@ -1528,6 +1710,13 @@
         }
         function renderTimeline(s) {
           const chart = $("timeline");
+          const capture = s?.quality.capture;
+          chart.setAttribute(
+            "aria-label",
+            s
+              ? `Session cast marks; cast coverage ${capture?.casts ?? "legacy/unqualified"}; mana coverage ${capture?.mana ?? "legacy/unqualified"}; FSR coverage ${capture?.fsr ?? "legacy/unqualified"}; FSR bands ${api.canPlotFSR(s) ? "qualified by recorded coverage" : "hidden"}.`
+              : "Combat timeline; no recording loaded",
+          );
           chart.replaceChildren();
           if (!s || !s.events.length) {
             chart.append(
@@ -1557,7 +1746,7 @@
           );
           let fsrStart = null;
           for (const e of s.events) {
-            if (e.kind === "gap") {
+            if (e.kind === "gap" && e.scope !== "casts") {
               fsrStart = null;
               chart.append(
                 svgNode("line", {
@@ -1569,7 +1758,7 @@
                   "stroke-dasharray": "4 4",
                 }),
               );
-            } else if (e.kind === "fsr") {
+            } else if (e.kind === "fsr" && api.canPlotFSR(s)) {
               if (e.active && fsrStart === null) fsrStart = e.t;
               else if (!e.active && fsrStart !== null) {
                 chart.append(
@@ -1586,7 +1775,7 @@
               }
             }
           }
-          if (fsrStart !== null)
+          if (fsrStart !== null && s.quality.capture?.fsr === "complete")
             chart.append(
               svgNode("rect", {
                 x: x(fsrStart),
@@ -1613,7 +1802,7 @@
             segment = [];
           }
           for (const e of s.events) {
-            if (e.kind === "gap") drawMana();
+            if (e.kind === "gap" && e.scope !== "casts") drawMana();
             else if (e.kind === "mana") segment.push(e);
           }
           drawMana();
@@ -1664,11 +1853,21 @@
               (e.delta > 0 ? "+" : "") +
               fmt(e.delta)
             );
+          if (e.kind === "fsr" && !api.canPlotFSR(current()))
+            return (
+              "Recorded FSR transition (unqualified): " +
+              (e.active ? "active" : "inactive")
+            );
           if (e.kind === "fsr")
             return e.active
-              ? "Observed five-second window begins"
-              : "Observed five-second window ends";
-          return "Continuity gap: " + e.reason;
+              ? "Recorded five-second window begins"
+              : "Recorded five-second window ends";
+          return (
+            "Continuity gap" +
+            (e.scope ? " (" + e.scope + ")" : " (legacy)") +
+            ": " +
+            e.reason
+          );
         }
         function renderEvents() {
           const events = filtered();
@@ -1712,40 +1911,63 @@
           $("session-quality").textContent = "No sessions in this recording.";
           $("timeline-note").textContent = "";
           if (s) {
+            const pacing = api.summarizeSession(s),
+              capture = pacing.capture;
             for (const [label, value] of [
-              ["Mana spent", s.summary.manaSpent],
-              ["Mana gained", s.summary.manaGained],
-              ["Inside FSR (seconds)", s.summary.fsrSeconds],
               ["Observed casts", s.summary.castCount],
+              ["Session casts/min", pacing.castsPerMinute],
+              ["Median cast interval (s)", pacing.medianInterval],
+              ["Longest cast interval (s)", pacing.longestInterval],
+              [
+                capture.mana === "partial"
+                  ? "Observed mana spent subtotal"
+                  : "Actual mana spent",
+                pacing.legacy ? null : s.summary.manaSpent,
+              ],
+              [
+                capture.mana === "partial"
+                  ? "Observed mana gained subtotal"
+                  : "Actual mana gained",
+                pacing.legacy ? null : s.summary.manaGained,
+              ],
+              [
+                capture.fsr === "partial"
+                  ? "Observed FSR subtotal (s)"
+                  : "Inside FSR (s)",
+                pacing.legacy ? null : s.summary.fsrSeconds,
+              ],
+              [
+                "Known declared spell costs",
+                s.summary.knownSpellCostTotal ?? null,
+              ],
+              ["Unknown-cost casts", s.summary.unknownCostCasts ?? null],
             ]) {
               const stat = el("div", undefined, { class: "stat" });
               stat.append(el("strong", fmt(value)), el("span", label));
               $("session-stats").append(stat);
             }
-            $("session-quality").textContent = s.quality.partial
-              ? `Partial recording · ${s.quality.omittedEvents} omitted events · ${s.quality.gaps} gaps`
-              : "Complete observed recording";
-            const pacing = api.summarizeSession(s);
-            $("timeline-note").textContent =
-              "Green: observed mana. Burgundy: observed five-second windows. Marks: casts. " +
-              (pacing.medianCastInterval === null
-                ? "Insufficient consecutive casts for cadence. "
-                : "Observed median cast interval " +
-                  fmt(pacing.medianCastInterval) +
-                  " s; longest " +
-                  fmt(pacing.longestCastInterval) +
-                  " s. ") +
-              (pacing.castsPerMinute === null
-                ? ""
-                : "Accounted casts/min " +
-                  fmt(pacing.castsPerMinute) +
-                  "; net mana/s " +
-                  fmt(pacing.netManaPerSecond) +
-                  ". ") +
-              (pacing.partial
-                ? "Partial observations qualify all rates. "
+            const legacy =
+              pacing.legacy || Object.values(capture).includes("legacy");
+            $("session-quality").textContent =
+              (legacy ? "Legacy / unqualified capability provenance. " : "") +
+              (capture.casts === "complete" && capture.mana === "unavailable"
+                ? "CASTS ONLY. "
                 : "") +
-              "Intervals never bridge a recorded gap. Initial FSR state and damage are not inferred.";
+              `Casts: ${capture.casts}; costs: ${capture.costs}; mana: ${capture.mana}; FSR: ${capture.fsr}. ${s.quality.omittedEvents} omitted events; ${s.quality.gaps} gaps.` +
+              (pacing.legacy
+                ? ` Legacy stored subtotals (unqualified): spent ${fmt(s.summary.manaSpent)}, gained ${fmt(s.summary.manaGained)}, FSR ${fmt(s.summary.fsrSeconds)} s.`
+                : "");
+            $("timeline-note").textContent =
+              "Green: observed mana. " +
+              (api.canPlotFSR(s)
+                ? capture.fsr === "partial"
+                  ? "Burgundy: recorded windows within partial FSR coverage. "
+                  : "Burgundy: recorded five-second windows. "
+                : "FSR bands hidden: unavailable or legacy/unqualified coverage. ") +
+              "Marks: casts. " +
+              `Full-session cast rate ${fmt(pacing.castsPerMinute)}${pacing.castsPerMinute === null ? "" : "/min"}; ${pacing.intervalCount} sampled intervals${pacing.partial ? " (partial detail)" : ""}. ` +
+              `Net mana/s: ${fmt(pacing.netManaPerSecond)}; FSR share: ${fmt(pacing.fsrPercent)}${pacing.fsrPercent === null ? "" : "%"}. ` +
+              "Resource rates require complete coverage. Declared spell costs are not actual mana spent. Mana-only gaps preserve cast chains; cast/clock/context/detail gaps interrupt them. Damage is not inferred.";
           }
           renderTimeline(s);
           renderEvents();

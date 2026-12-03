@@ -9,7 +9,7 @@ local pendingCosts, unmatchedLosses = {}, {}
 local lastPower,lastCapacity,lastClock,lastManaSpendAt,lastMetricAt,lastRawSpendAt,lastSampleAt
 local contextReason,soloKnown,fsrActive=nil,false,false
 local generation,expiryScheduled,fsrScheduled,drainScheduled=0,false,false,false
-local FinishSession, Observe, Invalidate
+local FinishSession, Observe, Invalidate, Partial
 local sessionCounter=0
 local function UI(operation, callback, ...)
     if type(callback)=="function" then G.Run(operation,callback,...) end
@@ -21,8 +21,9 @@ local function Clock()
         local previous=lastClock
         lastClock=now
         if currentSession and FinishSession then
-            currentSession.quality.partial=true
-            currentSession.quality.gaps=math.min(MAXCOUNT,currentSession.quality.gaps+1)
+            Partial("clock",previous,"clock")
+            currentSession.capture.mana=currentSession._manaObserved and "partial" or "unavailable"
+            currentSession.capture.fsr=currentSession._fsrObserved and "partial" or "unavailable"
             FinishSession(previous)
         end
         return nil,"clock"
@@ -44,18 +45,32 @@ local function Log(kind, now, fields)
     for key,value in pairs(fields or {}) do event[key]=value end
     s.events[#s.events+1]=event
 end
-local function Partial(reason,now)
-    model.partial=true
+Partial=function(reason,now,scope,state)
+    scope=scope or "detail"
+    state=state or "partial"
+    if scope=="mana" or scope=="clock" or scope=="context" then model.partial=true end
     if currentSession then
-        currentSession.quality.partial=true
-        currentSession.quality.gaps=math.min(MAXCOUNT,currentSession.quality.gaps+1)
-        Log("gap",now or lastClock or currentSession.startedAt,{reason=reason})
+        local session=currentSession
+        session.quality.partial=true
+        if scope=="casts" or scope=="clock" or scope=="context" then
+            session.capture.casts=session.castCount>0 and "partial" or "unavailable"
+        end
+        if scope=="mana" or scope=="clock" or scope=="context" then
+            session.capture.mana=session._manaObserved and "partial" or "unavailable"
+            session.capture.fsr=session._fsrObserved and "partial" or "unavailable"
+        end
+        local key=scope..":"..state..":"..reason
+        if session._gapStates[scope]~=key then
+            session._gapStates[scope]=key
+            session.quality.gaps=math.min(MAXCOUNT,session.quality.gaps+1)
+            Log("gap",now or lastClock or session.startedAt,{reason=reason,scope=scope})
+        end
     end
 end
 local function AddTotal(key,amount)
     if not currentSession then return end
     local value=currentSession[key]+amount
-    if value>MAXVALUE then currentSession.quality.partial=true;G.Record("history","overflow") end
+    if value>MAXVALUE then currentSession.quality.partial=true;currentSession.capture.mana="partial";G.Record("history","overflow") end
     currentSession[key]=math.min(MAXVALUE,value)
 end
 local function Advance(now)
@@ -63,7 +78,7 @@ local function Advance(now)
     if lastManaSpendAt then
         local finish=lastManaSpendAt+5
         local overlap=math.max(0,math.min(now,finish)-math.max(lastMetricAt,lastManaSpendAt))
-        currentSession.fsrSeconds=math.min(604800,currentSession.fsrSeconds+overlap)
+        if currentSession._fsrObserved then currentSession.fsrSeconds=math.min(604800,currentSession.fsrSeconds+overlap) end
         if fsrActive and now>=finish then fsrActive=false;Log("fsr",finish,{active=false}) end
     end
     lastMetricAt=now
@@ -85,7 +100,7 @@ local function ScheduleFSR(now)
     if not SafeTimer(math.max(0,due-now),function()
         fsrScheduled=false
         local at,reason=Clock()
-        if not at then Invalidate(reason or "clock",lastClock);return end
+        if not at then Invalidate(reason or "clock",lastClock,"clock");return end
         Advance(at)
         if lastManaSpendAt and at<lastManaSpendAt+5 then ScheduleFSR(at) end
         UI("ui-render",NS.RefreshUI)
@@ -95,15 +110,20 @@ local function RegisterSpend(now)
     Advance(now)
     lastManaSpendAt,lastRawSpendAt=now,now
     model:Spend(now,false)
-    if currentSession and not fsrActive then fsrActive=true;Log("fsr",now,{active=true}) end
+    if currentSession and lastPower~=nil and not fsrActive then fsrActive=true;Log("fsr",now,{active=true}) end
     ScheduleFSR(now)
 end
 local function ClearQueues()
     pendingCosts,unmatchedLosses={},{}
 end
-Invalidate=function(reason,now)
+Invalidate=function(reason,now,scope)
     reason=({["missing-api"]=true,restricted=true,["invalid-data"]=true,["api-error"]=true,clock=true,overflow=true,["context-reset"]=true})[reason] and reason or "invalid-data"
-    if contextReason~=reason then Partial(reason,now) end
+    scope=scope or (reason=="clock" and "clock" or "mana")
+    if currentSession then
+        currentSession.capture.mana=currentSession._manaObserved and "partial" or "unavailable"
+        currentSession.capture.fsr=currentSession._fsrObserved and "partial" or "unavailable"
+    end
+    Partial(reason,now,scope,"unavailable")
     contextReason=reason
     for _,loss in ipairs(unmatchedLosses) do
         if loss.session==currentSession and loss.remaining>0 then AddTotal("manaSpent",loss.remaining) end
@@ -131,14 +151,14 @@ local function ScheduleDrain(now)
     local due=unmatchedLosses[1].at+0.4
     if not SafeTimer(math.max(0,due-now),function()
         drainScheduled=false
-        local at,reason=Clock();if not at then Invalidate(reason or "clock",lastClock);return end
+        local at,reason=Clock();if not at then Invalidate(reason or "clock",lastClock,"clock");return end
         local grouped,groupReason=ReadBoolean("group",IsInGroup)
-        if grouped==nil then Invalidate(groupReason,at);return end
-        if grouped then if currentSession then FinishSession(at) end;Invalidate("context-reset",at);return end
+        if grouped==nil then Invalidate(groupReason,at,"context");return end
+        if grouped then if currentSession then Partial("context-reset",at,"context");FinishSession(at) end;Invalidate("context-reset",at,"context");return end
         FlushDue(at,false)
         ScheduleDrain(at)
         UI("ui-render",NS.RefreshUI)
-    end) then drainScheduled=false;Partial("missing-api",now) end
+    end) then drainScheduled=false;Partial("missing-api",now,"mana") end
 end
 local function QueueLoss(amount,now)
     if #unmatchedLosses>=MAXQUEUE then Invalidate("overflow",now);AddTotal("manaSpent",amount);return end
@@ -153,7 +173,7 @@ local function ScheduleExpiry(now)
     if not SafeTimer(math.max(0,due-now),function()
         expiryScheduled=false
         local at=Clock()
-        if not at then Invalidate("clock",lastClock);return end
+        if not at then Invalidate("clock",lastClock,"clock");return end
         if model.asOf and at>model.asOf+6 then Invalidate("context-reset",at);model.reason="stale";UI("ui-render",NS.RefreshUI)
         elseif model.asOf then ScheduleExpiry(at) end
     end) then expiryScheduled=false end
@@ -181,10 +201,10 @@ local function ManaSample()
 end
 local function Context(now)
     local grouped,reason=ReadBoolean("group",IsInGroup)
-    if grouped==nil then Invalidate(reason,now);soloKnown=false;return false end
+    if grouped==nil then Invalidate(reason,now,"context");soloKnown=false;return false end
     if grouped then
-        if currentSession then FinishSession(now) end
-        if soloKnown or contextReason~="context-reset" then Invalidate("context-reset",now) end
+        if currentSession then Partial("context-reset",now,"context");FinishSession(now) end
+        if soloKnown or contextReason~="context-reset" then Invalidate("context-reset",now,"context") end
         soloKnown=false;return false
     end
     soloKnown=true;return true
@@ -195,11 +215,15 @@ local function StartSession(now)
     ForeverPulseDB.nextSessionId=sessionCounter
     currentSession={_live=true,id="fp-"..math.floor(now*1000).."-"..sessionCounter,startedAt=now,duration=0,target="Solo combat",zone="Unknown",
         manaGained=0,manaSpent=0,fsrSeconds=0,castCount=0,spells={},events={},sequence=0,
+        knownSpellCostTotal=0,unknownCostCasts=0,_knownCostCasts=0,_gapStates={},
+        capture={casts="complete",costs="complete",mana=contextReason and "unavailable" or "complete",fsr=contextReason and "unavailable" or "complete"},
+        _manaObserved=lastPower~=nil and contextReason==nil,_fsrObserved=lastPower~=nil and contextReason==nil,
         quality={partial=contextReason~=nil,omittedEvents=0,gaps=0},outputTracking=false,wandTracking=false,totalOutput=0,wandSeconds=0}
     local zoneOK,zone=G.Run("zone",GetRealZoneText)
     if zoneOK then currentSession.zone=NS.SafeText(zone,128) or "Unknown" end
     lastMetricAt=now
-    fsrActive=lastManaSpendAt~=nil and now<lastManaSpendAt+5
+    if contextReason then Partial(contextReason,now,"mana","unavailable") end
+    fsrActive=lastManaSpendAt~=nil and now<lastManaSpendAt+5 and lastPower~=nil
     if fsrActive then Log("fsr",now,{active=true}) end
     UI("ui-render",NS.RefreshUI)
 end
@@ -226,6 +250,13 @@ Observe=function(now)
     local mana,capacity,reason=ManaSample()
     if mana==nil then Invalidate(reason or "invalid-data",now);return false end
     if (lastSampleAt and now-lastSampleAt>6) or (lastCapacity and lastCapacity~=capacity) then Invalidate("context-reset",now) end
+    if currentSession then
+        currentSession._gapStates.mana=nil
+        if currentSession.capture.mana=="unavailable" then currentSession.capture.mana="partial" end
+        if currentSession.capture.fsr=="unavailable" then currentSession.capture.fsr="partial" end
+        if lastPower~=nil and lastSampleAt and now>lastSampleAt then currentSession._manaObserved,currentSession._fsrObserved=true,true end
+    end
+    if lastPower==nil then lastMetricAt=now end
     Advance(now)
     model:Observe(now,mana,capacity)
     if lastPower~=nil then
@@ -238,6 +269,7 @@ Observe=function(now)
                 if credit.expires>=now and credit.remaining>0 then
                     local consumed=math.min(remaining,credit.remaining)
                     credit.remaining=credit.remaining-consumed;remaining=remaining-consumed
+                    AddTotal("manaSpent",consumed)
                     if remaining<=0 then break end
                 end
             end
@@ -289,7 +321,8 @@ end
 local function Cast(now,spellID)
     local costOK,cost,reason=G.Run("cost",Cost,spellID)
     if not costOK then reason=cost;cost=nil end
-    local nameOK,name=G.Run("spell-name",SpellName,spellID)
+    local nameOK,name=false,nil
+    if spellID then nameOK,name=G.Run("spell-name",SpellName,spellID) end
     local label=(nameOK and name) or (spellID and "Spell "..spellID or "Unknown spell")
     Advance(now);FlushDue(now,false)
     local unobserved=cost or 0
@@ -298,29 +331,46 @@ local function Cast(now,spellID)
         if now-loss.at<=0.4 then
             local consumed=math.min(unobserved,loss.remaining)
             loss.remaining=loss.remaining-consumed;unobserved=unobserved-consumed
-            if consumed>0 then matched=true end
+            if consumed>0 then
+                matched=true
+                if loss.session==currentSession then AddTotal("manaSpent",consumed) end
+            end
             if unobserved<=0 then break end
         end
     end
     if currentSession then
+        if currentSession.castCount>=MAXCOUNT then currentSession.capture.casts="partial";currentSession.quality.partial=true;G.Record("event","overflow") end
         currentSession.castCount=math.min(MAXCOUNT,currentSession.castCount+1)
+        currentSession._gapStates.casts=nil
+        if currentSession.capture.casts=="unavailable" then currentSession.capture.casts="partial" end
+        if not spellID then currentSession.capture.casts="partial";currentSession.quality.partial=true end
+        if cost~=nil then
+            local declared=currentSession.knownSpellCostTotal+cost
+            if declared>MAXVALUE then currentSession.capture.costs="partial";currentSession.quality.partial=true;G.Record("cost","overflow") end
+            currentSession.knownSpellCostTotal=math.min(MAXVALUE,declared)
+            currentSession._knownCostCasts=math.min(MAXCOUNT,currentSession._knownCostCasts+1)
+        else
+            if currentSession.unknownCostCasts>=MAXCOUNT then G.Record("cost","overflow") end
+            currentSession.unknownCostCasts=math.min(MAXCOUNT,currentSession.unknownCostCasts+1)
+            currentSession.quality.partial=true
+        end
+        if currentSession.unknownCostCasts>0 then currentSession.capture.costs=currentSession._knownCostCasts>0 and "partial" or "unavailable" end
         Log("cast",now,{spellId=spellID,cost=cost,label=label})
         local key=spellID and tostring(spellID) or "unknown"
         local spell=currentSession.spells[key]
         if not spell then
             local count=0;for _ in pairs(currentSession.spells) do count=count+1 end
-            if count<128 then spell={id=spellID,label=label,casts=0,baseCost=cost,actualSpent=0,costKnown=cost~=nil,estOutput=0};currentSession.spells[key]=spell
+            if count<128 then spell={id=spellID,label=label,casts=0,baseCost=cost,actualSpent=nil,declaredCostTotal=0,costKnown=cost~=nil,estOutput=0};currentSession.spells[key]=spell
             else Partial("overflow",now);G.Record("history","overflow") end
         end
         if spell then
             spell.casts=math.min(MAXCOUNT,spell.casts+1)
-            if cost==nil then spell.costKnown=false else spell.baseCost=cost;spell.actualSpent=math.min(MAXVALUE,spell.actualSpent+cost) end
+            if cost==nil then spell.costKnown=false else spell.baseCost=cost;spell.declaredCostTotal=math.min(MAXVALUE,spell.declaredCostTotal+cost) end
         end
     end
-    if cost==nil then Partial(reason or "missing-api",now);model.partial=true
+    if cost==nil then G.Record("cost",reason or "missing-api")
     elseif cost>0 then
         model:PaidCast(now)
-        AddTotal("manaSpent",cost)
         if not matched and not (lastRawSpendAt and now-lastRawSpendAt<=0.4) then RegisterSpend(now) end
         if unobserved>0 then
             if #pendingCosts>=MAXQUEUE then Invalidate("overflow",now)
@@ -336,9 +386,13 @@ function NS.GetAnalysisSnapshot()
         copy.state,copy.reason,copy.mana,copy.maxMana="paused",reason or "clock",nil,nil
         copy.pace.state,copy.recovery.state="paused","paused"
         copy.pace.secondsLow,copy.pace.secondsHigh,copy.recovery.secondsLow,copy.recovery.secondsHigh=nil,nil,nil,nil
-        copy.alerts={};return copy
+        copy.alerts={}
+        copy.cadence=NS.Analytics.SummarizeCadence(currentSession and NS.CaptureSession(currentSession,lastClock) or nil)
+        return copy
     end
-    return model:Snapshot(now,NS.GetAlertSettings())
+    local copy=model:Snapshot(now,NS.GetAlertSettings())
+    copy.cadence=NS.Analytics.SummarizeCadence(currentSession and NS.CaptureSession(currentSession,now) or nil)
+    return copy
 end
 function NS.GetSessionCount()
     if not initialized or not G.IsReadable(ForeverPulseDB,"table") then return 0 end
@@ -356,7 +410,7 @@ function NS.GetActiveOrLatestSession()
     local now=Clock()
     if currentSession then
         local copy=NS.CaptureSession(currentSession,now)
-        if copy and now and lastMetricAt and lastManaSpendAt then
+        if copy and copy.fsrSeconds~=nil and now and lastMetricAt and lastManaSpendAt then
             copy.fsrSeconds=math.min(copy.duration,copy.fsrSeconds+math.max(0,math.min(now,lastManaSpendAt+5)-math.max(lastMetricAt,lastManaSpendAt)))
         end
         return copy,true
@@ -365,7 +419,8 @@ function NS.GetActiveOrLatestSession()
     return nil,false
 end
 function NS.GetTrackerStatus()
-    if contextReason then return "PAUSED",NS.Colors.textMuted end
+    if currentSession and currentSession._gapStates.casts then return "CAST CAPTURE PAUSED",NS.Colors.textMuted end
+    if contextReason then return currentSession and "CASTS ONLY" or "PAUSED",NS.Colors.textMuted end
     return currentSession and "TRACKING SOLO COMBAT" or "READY",currentSession and NS.Colors.green or NS.Colors.textMuted
 end
 function NS.ResetCurrentSession()
@@ -420,15 +475,15 @@ local function Initialize()
         Observe(now)
         local combat=ReadBoolean("combat",UnitAffectingCombat,"player")
         if combat then StartSession(now) end
-    else Invalidate(reason or "context-reset",lastClock) end
+    else Invalidate(reason or "context-reset",lastClock,now and "context" or "clock") end
     UI("ui-init",NS.InitUI)
 end
 local function Handle(event,...)
-    if not G.IsReadable(event,"string") then Invalidate("restricted",lastClock);return end
+    if not G.IsReadable(event,"string") then Invalidate("restricted",lastClock,"context");return end
     if event=="PLAYER_LOGIN" then Initialize();return end
     if not initialized then return end
     local now,reason=Clock()
-    if not now then Invalidate(reason or "clock",lastClock);return end
+    if not now then Invalidate(reason or "clock",lastClock,"clock");return end
     if event=="PLAYER_REGEN_ENABLED" then
         if Context(now) then Observe(now) end
         FinishSession(now)
@@ -450,10 +505,9 @@ local function Handle(event,...)
         end
     elseif event=="UNIT_SPELLCAST_SUCCEEDED" then
         local unit,_,id=...
-        if not G.IsReadable(unit,"string") then Invalidate("restricted",now);return end
+        if not G.IsReadable(unit,"string") then Partial("restricted",now,"casts","unavailable");return end
         if unit~="player" or not Context(now) then return end
-        if not G.IsReadable(id) then Partial("restricted",now);return end
-        id=Number(id,1,MAXCOUNT,true)
+        if not G.IsReadable(id) then id=nil else id=Number(id,1,MAXCOUNT,true) end
         Cast(now,id)
     end
     UI("ui-render",NS.RefreshUI)
@@ -467,7 +521,7 @@ if eventFrame then
         for _,event in ipairs({"PLAYER_LOGIN","PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED","UNIT_POWER_UPDATE","UNIT_MAXPOWER","UNIT_SPELLCAST_SUCCEEDED","GROUP_ROSTER_UPDATE"}) do eventFrame:RegisterEvent(event) end
         eventFrame:SetScript("OnEvent",function(_,event,...)
             local ok,reason=G.Run("event",Handle,event,...)
-            if not ok then Invalidate(reason or "api-error",lastClock) end
+            if not ok then Invalidate(reason or "api-error",lastClock,"context") end
         end)
     end)
 end

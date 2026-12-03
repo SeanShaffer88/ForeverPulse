@@ -18,6 +18,140 @@ test("canonical fixture imports without inventing damage", () => {
   assert.equal(log.sessions[0].events.length, 5);
   assert.equal(log.sessions[0].summary.totalDamage, undefined);
 });
+const v2Fixture = () =>
+  JSON.parse(
+    fs.readFileSync(
+      path.resolve(__dirname, "../fixtures/offline/valid-log-v2.json"),
+      "utf8",
+    ),
+  );
+test("schema 2 casts-only resources stay null while full-session cadence stays useful", () => {
+  const log = api.importLog(JSON.stringify(v2Fixture())),
+    session = log.sessions[0],
+    result = api.summarizeSession(session);
+  assert.equal(session.summary.manaSpent, null);
+  assert.equal(session.summary.fsrSeconds, null);
+  assert.equal(result.castsPerMinute, 18);
+  assert.equal(result.medianInterval, 2.5);
+  assert.equal(result.longestInterval, 3);
+  assert.equal(result.netManaPerSecond, null);
+  assert.equal(result.fsrPercent, null);
+  assert.equal(result.partial, false);
+  assert.equal(session.summary.knownSpellCostTotal, 120);
+  assert.equal(session.summary.unknownCostCasts, 1);
+});
+test("unqualified FSR transitions remain raw data without granting plotted coverage", () => {
+  const value = v2Fixture(),
+    s = value.sessions[0];
+  s.events.push(
+    { sequence: 5, t: 7, kind: "fsr", active: true },
+    { sequence: 6, t: 9, kind: "fsr", active: false },
+  );
+  assert.equal(api.validateLog(value).sessions[0].events.length, 6);
+  assert.equal(api.canPlotFSR(s), false);
+  assert.equal(api.canPlotFSR(fixture().sessions[0]), false);
+  s.quality.capture.fsr = "partial";
+  assert.equal(api.canPlotFSR(s), false);
+  s.summary.fsrSeconds = 2;
+  api.validateLog(value);
+  assert.equal(api.canPlotFSR(s), true);
+});
+test("shared canonical cadence fixtures agree with frozen Lua/browser expectations", () => {
+  const cases = JSON.parse(
+    fs.readFileSync(
+      path.resolve(__dirname, "../fixtures/offline/cadence-v2.json"),
+      "utf8",
+    ),
+  ).cases;
+  for (const item of cases) {
+    const document = v2Fixture();
+    document.sessions = [item.session];
+    api.validateLog(document);
+    const actual = api.summarizeSession(item.session);
+    for (const [key, expected] of Object.entries(item.expected))
+      assert.equal(actual[key], expected, item.name + "." + key);
+  }
+});
+test("schema 2 strictly rejects hostile null, enum, bounds and coverage combinations", () => {
+  for (const mutate of [
+    (v) => (v.schemaVersion = 3),
+    (v) => delete v.sessions[0].quality.capture,
+    (v) => (v.sessions[0].quality.capture.mana = "secret"),
+    (v) => (v.sessions[0].quality.capture.extra = "complete"),
+    (v) => (v.sessions[0].quality.partial = false),
+    (v) => (v.sessions[0].quality.capture.mana = "complete"),
+    (v) => (v.sessions[0].summary.manaSpent = 0),
+    (v) => (v.sessions[0].summary.fsrSeconds = 0),
+    (v) => (v.sessions[0].summary.knownSpellCostTotal = Infinity),
+    (v) => (v.sessions[0].summary.unknownCostCasts = 4),
+    (v) => (v.sessions[0].summary.unknownCostCasts = null),
+    (v) => (v.sessions[0].summary.unknownCostCasts = 0),
+    (v) => (v.sessions[0].quality.capture.costs = "complete"),
+    (v) => (v.sessions[0].events[1].scope = "costs"),
+    (v) => delete v.sessions[0].events[1].scope,
+    (v) => (v.sessions[0].events[0].value = null),
+    (v) => (v.sessions[0].summary.castCount = null),
+    (v) => (v.sessions[0].quality.gaps = 0),
+    (v) => (v.sessions[0].summary.castCount = 2),
+    (v) => {
+      v.sessions[0].quality.capture.mana = "complete";
+      v.sessions[0].summary.manaGained = 0;
+      v.sessions[0].summary.manaSpent = 0;
+    },
+  ]) {
+    const value = v2Fixture();
+    mutate(value);
+    assert.throws(() => api.validateLog(value));
+  }
+  const mixed = v2Fixture();
+  mixed.sessions[0].quality.capture.mana = "partial";
+  mixed.sessions[0].summary.manaSpent = 10;
+  assert.throws(() => api.validateLog(mixed), /both gained/);
+});
+test("legacy input retains raw values without inventing verified resource rates", () => {
+  const value = fixture(),
+    result = api.summarizeSession(api.validateLog(value).sessions[0]);
+  assert.equal(value.sessions[0].summary.manaSpent, 100);
+  assert.equal(result.legacy, true);
+  assert.equal(result.capture.mana, "legacy");
+  assert.equal(result.netManaPerSecond, null);
+  assert.equal(result.fsrPercent, null);
+});
+test("partial resource subtotals do not become full-duration rates", () => {
+  const value = v2Fixture(),
+    s = value.sessions[0];
+  s.quality.capture.mana = "partial";
+  s.quality.capture.fsr = "partial";
+  s.summary.manaGained = 10;
+  s.summary.manaSpent = 20;
+  s.summary.fsrSeconds = 2;
+  api.validateLog(value);
+  assert.equal(api.summarizeSession(s).netManaPerSecond, null);
+  assert.equal(api.summarizeSession(s).fsrPercent, null);
+  s.quality.capture.mana = "complete";
+  s.quality.capture.fsr = "complete";
+  s.events = s.events.filter((e) => e.kind !== "gap");
+  s.quality.gaps = 0;
+  api.validateLog(value);
+  assert.equal(api.summarizeSession(s).netManaPerSecond, -1);
+  assert.equal(api.summarizeSession(s).fsrPercent, 20);
+});
+test("combat records and incomplete manual resource evidence cannot produce weights", () => {
+  assert.throws(() => api.deriveWeights(v2Fixture()));
+  const value = api.sampleBenchmarks();
+  value.objective = "castsPer1000Mana";
+  for (const t of value.trials) {
+    delete t.totalDamage;
+    t.castCount = 10;
+    t.manaSpent = 100;
+    t.context.rotation = "spell mix: fixed synthetic 1";
+  }
+  value.trials[0].manaSpent = null;
+  assert.throws(() => api.deriveWeights(value));
+  value.trials[0].manaSpent = 100;
+  value.trials[0].quality = "partial";
+  assert.throws(() => api.deriveWeights(value));
+});
 test("strict schema rejects unknown keys, nonfinite values, enum and ordering defects", () => {
   for (const mutate of [
     (v) => (v.extra = 1),

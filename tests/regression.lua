@@ -91,12 +91,13 @@ local methods={}
 local noop=function() end
 local editBoxAllowed={GetObjectType=true,SetScript=true,GetFont=true,SetFont=true,SetFontObject=true,
     SetPoint=true,SetSize=true,SetWidth=true,SetHeight=true,GetWidth=true,GetHeight=true,SetMultiLine=true,SetAutoFocus=true,
-    SetTextColor=true,GetText=true,SetText=true,HighlightText=true,SetFocus=true,GetRegions=true,GetChildren=true}
+    SetTextColor=true,GetText=true,SetText=true,HighlightText=true,SetFocus=true,ClearFocus=true,GetRegions=true,GetChildren=true}
 local failNextEditBox=false
 local function object(kind,parent,name)
     local o={kind=kind,parent=parent,children={},regions={},scripts={},points={},shown=true,fontHeight=12,name=name}
     setmetatable(o,{__index=function(_,key)
         if kind=='EditBox' and key:match('^%u') and not editBoxAllowed[key] then return nil end
+        if rawget(o,'template')=='UIPanelButtonTemplate' and (key=='SetBackdrop' or key=='SetBackdropColor' or key=='SetBackdropBorderColor') then return nil end
         return methods[key] or (key:match('^%u') and noop or nil)
     end})
     objects[#objects+1]=o
@@ -137,10 +138,13 @@ function methods:GetChildren() return table.unpack(self.children) end
 function methods:GetFont() return 'audit-font',self.fontHeight,'' end
 function methods:SetFont(_,height)
     self.fontHeight=height
+    self.fontWrites=(self.fontWrites or 0)+1
+    for _,dependent in ipairs(objects) do if dependent.fontObject==self then dependent.fontHeight=height end end
     if self.kind=='EditBox' then self.internalFont.fontHeight=height end
 end
-function methods:SetFontObject()
-    self.fontHeight=12
+function methods:SetFontObject(font)
+    self.fontObject=type(font)=='table' and font or nil
+    self.fontHeight=self.fontObject and self.fontObject.fontHeight or 12
     if self.kind=='EditBox' then self.internalFont.fontHeight=12 end
 end
 function methods:SetTextColor()
@@ -153,9 +157,35 @@ end
 function methods:GetStringWidth()
     return math.min(self:GetUnboundedStringWidth(),self.width or math.huge)
 end
-function methods:SetText(v) self.text=tostring(v) end
+function methods:SetText(v)
+    self.text=tostring(v)
+    if self.templateFont then self.templateFont:SetText(v) end
+    if self.scripts.OnTextChanged then self.scripts.OnTextChanged(self,true) end
+end
+function methods:ClearFocus()
+    local focused=self.focused;self.focused=false
+    if focused and self.scripts.OnEditFocusLost then self.scripts.OnEditFocusLost(self) end
+end
+function methods:SetFocus()
+    for _,other in ipairs(objects) do if other~=self and other.focused then methods.ClearFocus(other) end end
+    self.focused=true
+    if self.scripts.OnEditFocusGained then self.scripts.OnEditFocusGained(self) end
+end
 function methods:GetText() return self.text or '' end
-function methods:SetEnabled(v) self.enabled=v end
+function methods:SetEnabled(v)
+    self.enabled=v
+    if self.template=='UIPanelButtonTemplate' then self.templateFont:SetFontObject(v and self.normalFont or self.disabledFont) end
+end
+function methods:CopyFontObject(font) self.fontHeight=font.fontHeight;self.copiedFrom=font end
+function methods:GetFontString() return self.templateFont end
+function methods:GetNormalFontObject() return self.normalFont end
+function methods:GetHighlightFontObject() return self.highlightFont end
+function methods:GetDisabledFontObject() return self.disabledFont end
+function methods:SetNormalFontObject(font) self.normalFont=font;self.templateFont:SetFontObject(font) end
+function methods:SetHighlightFontObject(font) self.highlightFont=font end
+function methods:SetDisabledFontObject(font) self.disabledFont=font end
+function methods:SetButtonState(state,locked) self.buttonState=state;self.locked=locked end
+function methods:SetBackdrop(backdrop) self.backdrop=backdrop end
 function methods:SetResizable(v) self.resizable=v end
 function methods:SetResizeBounds(a,b,c,d) self.bounds={a,b,c,d} end
 function methods:SetClampedToScreen(v) self.clamped=v end
@@ -167,26 +197,45 @@ function methods:Show() self.shown=true end
 function methods:Hide() self.shown=false;if self.scripts.OnHide then self.scripts.OnHide(self) end end
 function methods:StartSizing() assert(self.resizable);self.sizing=true end
 function methods:StopMovingOrSizing() self.sizing=false end
+local nativeSources={object('Font'),object('Font'),object('Font')}
+local nativeFontCreations=0
+local envShift=false
 local uiParent=object('Frame');uiParent:SetSize(1000,700)
 local named={}
 local env=setmetatable({unpack=table.unpack,UIParent=uiParent,UISpecialFrames={},
     ForeverPulseDB={width=99999,height='bad',exportWidth=-1,exportHeight=99999,point='CENTER',relativePoint='CENTER',xOfs=0,yOfs=0,fontSize=18,sessions={},autoShowAfterCombat=true},
-    CreateFrame=function(kind,name,parent)
+    CreateFrame=function(kind,name,parent,template)
         local o=object(kind,parent,name)
+        o.template=template
+        if template=='UIPanelButtonTemplate' then
+            o.templateFont=object('FontString',o)
+            o.normalFont,o.highlightFont,o.disabledFont=nativeSources[1],nativeSources[2],nativeSources[3]
+            o.templateFont:SetFontObject(o.normalFont)
+            o.scripts.OnEnter=function(self) self.templateFont:SetFontObject(self.highlightFont) end
+            o.scripts.OnLeave=function(self) self.templateFont:SetFontObject(self.normalFont) end
+        end
         if kind=='EditBox' and failNextEditBox then o.failFont=true;failNextEditBox=false end
         if name then named[name]=o end
         return o
     end,
     GetTime=function() return 0 end,
+    IsShiftKeyDown=function() return envShift == true end,
     issecretvalue=function() return false end, issecrettable=function() return false end},{__index=_G})
 env._G=env
+env.CreateFont=function(name)
+    if env[name] then return env[name] end
+    nativeFontCreations=nativeFontCreations+1
+    local font=object('Font');env[name]=font;return font
+end
 local NS={GetTrackerStatus=function() return 'READY',{1,1,1} end}
 assert(loadfile(root..'/Safety.lua','t',env))('ForeverPulse',NS)
 assert(loadfile(root..'/Data.lua','t',env))('ForeverPulse',NS)
+assert(loadfile(root..'/Analytics.lua','t',env))('ForeverPulse',NS)
 local analysis={state='learning',scope='continuous-solo',reservePercent=20,readinessPercent=80,
  pace={state='learning',reason='insufficient-data',sampleCount=0,windowSeconds=0},
  recovery={state='learning',reason='insufficient-data',sampleCount=0,windowSeconds=0},
- pacing={paidCastCount=0,observedSeconds=0,nearResetGaps=0,partial=true},alerts={}}
+ pacing={paidCastCount=0,observedSeconds=0,nearResetGaps=0,partial=true},alerts={},
+ cadence={scope='session',state='learning',reason='no-active-session',castCount=0,duration=0,intervalCount=0,partial=false}}
 local settings={enabled=true,reservePercent=20,readinessPercent=80,runwaySeconds=15,runwayEnabled=false}
 NS.GetAnalysisSnapshot=function() return analysis end
 NS.GetAlertSettings=function() local copy={};for k,v in pairs(settings) do copy[k]=v end;return copy end
@@ -201,6 +250,7 @@ local current
 NS.GetActiveOrLatestSession=function() return current,false end
 NS.GetSessionSnapshot=function(index) return env.ForeverPulseDB.sessions[index] end
 NS.GetSessionCount=function() return #env.ForeverPulseDB.sessions end
+assert(loadfile(root..'/UIPresentation.lua','t',env))('ForeverPulse',NS)
 assert(loadfile(root..'/UI.lua','t',env))('ForeverPulse',NS)
 NS.InitUI()
 local main=env.ForeverPulseMainFrame
@@ -216,6 +266,7 @@ local built,err=NS.ShowExportModal()
 equal(built,false,'export construction failure contained')
 equal(err,'api-error','construction reports fixed diagnostic reason')
 equal(env.ForeverPulseExportFrame,nil,'failed construction never publishes global')
+equal(nativeFontCreations,3,'failed export retry retains bounded native font roles')
 equal(#env.UISpecialFrames,1,'failed construction never registers Escape frame')
 main.fontSlider:SetValue(18)
 NS.ShowExportModal()
@@ -236,9 +287,9 @@ end
 modeButtons.Markdown.scripts.OnClick()
 equal(export.editBox:GetText(),'No session selected.','empty history Markdown mode')
 modeButtons.CSV.scripts.OnClick()
-equal(export.editBox:GetText(),'target,zone,duration_seconds,spell,casts,mana_spent,output,output_per_mana','empty history CSV mode')
+equal(export.editBox:GetText(),'target,zone,duration_seconds,spell,casts,declared_spell_cost,session_actual_mana_gained,session_actual_mana_spent,session_fsr_seconds,capture_mana,capture_fsr,unknown_cost_casts','empty history CSV mode')
 modeButtons['Plain Text'].scripts.OnClick()
-current={id='ui-fixture',duration=10,spells={}}
+current={id='ui-fixture',duration=10,castCount=1128,spells={},events={}}
 for i=1,47 do current.spells[tostring(i)]={label=string.format('Spell %02d',i),casts=48-i,actualSpent=i} end
 env.ForeverPulseDB.sessions[1]=current
 NS.RefreshUI()
@@ -258,7 +309,7 @@ main.fontSlider:SetValue(12)
 local brand
 for _,child in ipairs(main.children) do
     for _,region in ipairs(child.regions) do
-        if region.text and region.text:find('FOREVER',1,true) then brand=region end
+        if region.text and region.text:find('ForeverPulse',1,true) then brand=region end
     end
 end
 assert(brand,'expected main title region')
@@ -293,7 +344,8 @@ for _,savedFont in ipairs({18,10}) do
     equal(freshExport.editBox.fontHeight,12*savedFont/12,'fresh saved-font'..savedFont..' owner scales once')
     equal(freshExport.editBox.internalFont.fontHeight,12*savedFont/12,'fresh saved-font'..savedFont..' internal text scales once')
 end
+equal(nativeFontCreations,3,'UI module reloads reuse exactly three native role fonts')
 if not _G.FOREVERPULSE_UI_SUITE then
- assert(loadfile((arg[2] or 'C:/Users/Sean Shaffer/Repo/ForeverPulse/tests/fixtures')..'/../ui-analysis.lua'))({NS=NS,env=env,main=main,equal=equal,analysis=analysis,settings=function() return settings end,export=export})
+ assert(loadfile((arg[2] or 'C:/Users/Sean Shaffer/Repo/ForeverPulse/tests/fixtures')..'/../ui-analysis.lua'))({NS=NS,env=env,main=main,equal=equal,analysis=analysis,settings=function() return settings end,export=export,history=function() return current end,shift=function(value) envShift=value end})
 end
 print(string.format('PASS %d assertions; Lua 5.3 semantic/frame mocks only, no live-client qualification.',checks))

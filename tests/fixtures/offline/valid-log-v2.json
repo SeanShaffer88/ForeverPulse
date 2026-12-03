@@ -1,0 +1,70 @@
+{
+  "format": "ForeverPulseCombatLog",
+  "assumptions": [
+    "Synthetic inert fixture, not captured player data.",
+    "Declared spell costs do not establish actual mana coverage."
+  ],
+  "client": {
+    "version": "1.60.1",
+    "build": "71139",
+    "interface": 16001,
+    "lua": "Lua 5.1"
+  },
+  "addonVersion": "synthetic-v2",
+  "sessions": [
+    {
+      "duration": 10,
+      "summary": {
+        "castCount": 3,
+        "unknownCostCasts": 1,
+        "knownSpellCostTotal": 120,
+        "fsrSeconds": null,
+        "manaGained": null,
+        "manaSpent": null
+      },
+      "id": "synthetic-casts-only",
+      "quality": {
+        "partial": true,
+        "capture": {
+          "fsr": "unavailable",
+          "costs": "partial",
+          "casts": "complete",
+          "mana": "unavailable"
+        },
+        "gaps": 1,
+        "omittedEvents": 0
+      },
+      "events": [
+        {
+          "sequence": 1,
+          "spellId": 1,
+          "cost": 60,
+          "t": 1,
+          "kind": "cast"
+        },
+        {
+          "scope": "mana",
+          "reason": "restricted",
+          "sequence": 2,
+          "t": 2,
+          "kind": "gap"
+        },
+        {
+          "sequence": 3,
+          "spellId": 1,
+          "cost": null,
+          "t": 3,
+          "kind": "cast"
+        },
+        {
+          "sequence": 4,
+          "spellId": 1,
+          "cost": 60,
+          "t": 6,
+          "kind": "cast"
+        }
+      ]
+    }
+  ],
+  "schemaVersion": 2
+}

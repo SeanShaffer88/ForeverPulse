@@ -1,6 +1,6 @@
 local _, NS = ...
 local G = NS.RuntimeGuard
-NS.Name, NS.Version, NS.MaxSessions = "ForeverPulse", "1.2.0-beta.1", 100
+NS.Name, NS.Version, NS.MaxSessions = "ForeverPulse", "1.3.0-beta.1", 100
 NS.Colors = {bgPrimary={0.10,0.09,0.08,0.98},bgSecondary={0.16,0.15,0.13,0.98},bgTertiary={0.22,0.20,0.18,0.98},
     border={0.38,0.35,0.30,1},textPrimary={0.92,0.88,0.79,1},textMuted={0.68,0.63,0.55,1},
     crimson={0.55,0.12,0.10,1},crimsonHi={0.80,0.18,0.14,1},green={0.60,0.74,0.33,1}}
@@ -70,8 +70,24 @@ local function Event(row,duration,lastSequence,lastTime)
         local active=Field(row,"active");if type(active)~="boolean" then return nil end;copy.active=active
     elseif kind=="gap" then
         local reason=Field(row,"reason");if type(reason)~="string" or not gapReasons[reason] then return nil end;copy.reason=reason
+        local scope=Field(row,"scope")
+        if scope==nil then scope="context" end
+        if type(scope)~="string" or not ({mana=true,casts=true,clock=true,context=true,detail=true})[scope] then return nil end
+        copy.scope=scope
     else return nil end
     return copy
+end
+
+local function CaptureQuality(session)
+    local source=Field(session,"capture")
+    if type(source)~="table" then source=Field(Field(session,"quality"),"capture") end
+    local statuses={complete=true,partial=true,unavailable=true,legacy=true}
+    local capture={}
+    for _,key in ipairs({"casts","costs","mana","fsr"}) do
+        local value=Field(source,key)
+        capture[key]=type(value)=="string" and statuses[value] and value or "legacy"
+    end
+    return capture
 end
 
 function NS.CaptureSession(session, now)
@@ -89,12 +105,19 @@ function NS.CaptureSession(session, now)
         zone=NS.SafeText(Field(session,"zone"),128) or "Unknown",quality=Quality(session),spells={},events={},
         manaGained=Number(Field(session,"manaGained"),0,MAXVALUE),manaSpent=Number(Field(session,"manaSpent"),0,MAXVALUE),
         fsrSeconds=Number(Field(session,"fsrSeconds"),0,604800),castCount=Number(Field(session,"castCount"),0,MAXCOUNT,true),
+        capture=CaptureQuality(session),
+        knownSpellCostTotal=Number(Field(session,"knownSpellCostTotal"),0,MAXVALUE),
+        unknownCostCasts=Number(Field(session,"unknownCostCasts"),0,MAXCOUNT,true),
         outputTracking=false,wandTracking=false,totalOutput=0,wandSeconds=0}
-    for _,key in ipairs({"manaGained","manaSpent","fsrSeconds"}) do
-        if copy[key]==nil then copy[key]=0;copy.quality.partial=true end
-    end
+    local manaObserved=Field(session,"_manaObserved")
+    local fsrObserved=Field(session,"_fsrObserved")
+    copy._manaObserved=manaObserved==true or (manaObserved==nil and copy.capture.mana~="unavailable" and copy.capture.mana~="legacy" and copy.manaGained~=nil and copy.manaSpent~=nil)
+    copy._fsrObserved=fsrObserved==true or (fsrObserved==nil and copy.capture.fsr~="unavailable" and copy.capture.fsr~="legacy" and copy.fsrSeconds~=nil)
+    if copy.capture.mana~="legacy" and (copy.capture.mana=="unavailable" or not copy._manaObserved) then copy.manaGained,copy.manaSpent=nil,nil end
+    if copy.capture.fsr~="legacy" and (copy.capture.fsr=="unavailable" or not copy._fsrObserved) then copy.fsrSeconds=nil end
+    for _,status in pairs(copy.capture) do if status~="complete" then copy.quality.partial=true end end
     if not copy.id:match("^fp%-%d+%-%d+$") and not copy.id:match("^legacy%-%d+$") then copy.id="selected-session" end
-    copy.fsrSeconds=math.min(duration,copy.fsrSeconds)
+    if copy.fsrSeconds~=nil then copy.fsrSeconds=math.min(duration,copy.fsrSeconds) end
     local spells=Field(session,"spells")
     local count,totalCasts=0,0
     if type(spells)=="table" then
@@ -108,7 +131,8 @@ function NS.CaptureSession(session, now)
                     local known=Field(row,"costKnown")
                     local base=Number(Field(row,"baseCost"),0,MAXVALUE)
                     copy.spells[key]={id=id,label=NS.SafeText(Field(row,"label"),128) or "Unknown spell",casts=casts,
-                        baseCost=base,actualSpent=Number(Field(row,"actualSpent"),0,MAXVALUE) or 0,
+                        baseCost=base,actualSpent=Number(Field(row,"actualSpent"),0,MAXVALUE),
+                        declaredCostTotal=Number(Field(row,"declaredCostTotal"),0,MAXVALUE),
                         costKnown=known==true or (known==nil and base~=nil),estOutput=0}
                     totalCasts=math.min(MAXCOUNT,totalCasts+casts)
                 else copy.quality.partial=true end
@@ -121,14 +145,28 @@ function NS.CaptureSession(session, now)
         local lastSequence,lastTime=0,0
         for i=1,513 do
             local row=events[i]
-            if not G.IsReadable(row) then copy.quality.partial=true;copy.quality.gaps=math.min(MAXCOUNT,copy.quality.gaps+1);break end
+            if not G.IsReadable(row) then copy.quality.partial=true;copy.quality.gaps=math.min(MAXCOUNT,copy.quality.gaps+1);copy.quality.omittedEvents=math.min(MAXCOUNT,copy.quality.omittedEvents+1);break end
             if row==nil then break end
             if i>512 then copy.quality.partial=true;copy.quality.omittedEvents=math.min(MAXCOUNT,copy.quality.omittedEvents+1);break end
             local event=Event(row,duration,lastSequence,lastTime)
             if event then copy.events[#copy.events+1]=event;lastSequence,lastTime=event.sequence,event.t
-            else copy.quality.partial=true;copy.quality.gaps=math.min(MAXCOUNT,copy.quality.gaps+1) end
+            else copy.quality.partial=true;copy.quality.gaps=math.min(MAXCOUNT,copy.quality.gaps+1);copy.quality.omittedEvents=math.min(MAXCOUNT,copy.quality.omittedEvents+1);break end
         end
     else copy.quality.partial=true end
+    local eventKnown,eventCount,spellKnown,spellCount=0,0,0,0
+    for _,event in ipairs(copy.events) do
+        if event.kind=="cast" and event.cost~=nil then eventKnown=math.min(MAXVALUE,eventKnown+event.cost);eventCount=eventCount+1 end
+    end
+    for _,spell in pairs(copy.spells) do
+        if spell.declaredCostTotal~=nil then
+            spellKnown=math.min(MAXVALUE,spellKnown+spell.declaredCostTotal)
+            if spell.costKnown then spellCount=math.min(MAXCOUNT,spellCount+spell.casts) end
+        end
+    end
+    if copy.knownSpellCostTotal==nil then copy.knownSpellCostTotal=math.max(eventKnown,spellKnown) end
+    if copy.unknownCostCasts==nil then copy.unknownCostCasts=math.max(0,copy.castCount-math.max(eventCount,spellCount)) end
+    copy.unknownCostCasts=math.min(copy.castCount,copy.unknownCostCasts)
+    if copy.unknownCostCasts>0 and copy.capture.costs=="complete" then copy.capture.costs="partial";copy.quality.partial=true end
     if copy.quality.gaps>0 or copy.quality.omittedEvents>0 then copy.quality.partial=true end
     return copy
 end
@@ -168,36 +206,57 @@ local function CurrentTime()
     return now and now>=0 and now or nil
 end
 function NS.ComputeMetrics(session)
-    session=NS.CaptureSession(session,CurrentTime()) or {duration=1,manaGained=0,manaSpent=0,fsrSeconds=0}
-    local duration=math.max(1,session.duration)
-    return {duration=duration,gainPerMin=session.manaGained*60/duration,
-        netPerMin=(session.manaGained-session.manaSpent)*60/duration,
-        fsrPct=math.min(100,session.fsrSeconds*100/duration),wandPct=nil,totalOutput=nil,outputPerMin=nil}
+    session=NS.CaptureSession(session,CurrentTime())
+    if not session then return {duration=0} end
+    local result={duration=session.duration,wandPct=nil,totalOutput=nil,outputPerMin=nil}
+    if session.duration>0 and session.capture.mana=="complete" and session.manaGained~=nil and session.manaSpent~=nil then
+        result.gainPerMin=session.manaGained*60/session.duration
+        result.netPerMin=(session.manaGained-session.manaSpent)*60/session.duration
+        if not G.Finite(result.gainPerMin) then result.gainPerMin=nil end
+        if not G.Finite(result.netPerMin) then result.netPerMin=nil end
+    end
+    if session.duration>0 and session.capture.fsr=="complete" and session.fsrSeconds~=nil then result.fsrPct=math.min(100,session.fsrSeconds*100/session.duration) end
+    return result
 end
 local function SortedSpells(session)
     local rows={};for _,row in pairs(session.spells) do rows[#rows+1]=row end
     table.sort(rows,function(a,b) if a.casts~=b.casts then return a.casts>b.casts end;return a.label<b.label end)
     return rows
 end
-local function Cost(spell) return spell.costKnown and string.format("%.0f",spell.actualSpent) or "unknown" end
+local function Cost(spell) return spell.costKnown and spell.declaredCostTotal~=nil and string.format("%.0f",spell.declaredCostTotal) or "unknown" end
 local function Time(seconds) return string.format("%d:%02d",math.floor(seconds/60),math.floor(seconds)%60) end
+local function Resource(session,key,dimension)
+    local status=session.capture[dimension]
+    local value=session[key]
+    if status=="complete" and value~=nil then return string.format("%.0f",value) end
+    if status=="partial" and value~=nil then return string.format("%.0f (observed subtotal)",value) end
+    if status=="legacy" and value~=nil then return string.format("unavailable (legacy stored %.0f, unqualified)",value) end
+    return "unavailable ("..status..")"
+end
+local function Metric(value,format) return value~=nil and string.format(format,value) or "unavailable" end
 function NS.FormatPlainText(session)
     session=NS.CaptureSession(session,CurrentTime());if not session then return "ForeverPulse: no session selected." end
     local m=NS.ComputeMetrics(session)
     local lines={"ForeverPulse session",string.format("Target: %s | Zone: %s",session.target,session.zone),
-        string.format("Duration: %s | Mana gained: %.0f | Mana spent: %.0f",Time(m.duration),session.manaGained,session.manaSpent),
-        string.format("Gain/min: %.0f | Net/min: %+.0f | FSR: %.0f%% | Wand: unavailable",m.gainPerMin,m.netPerMin,m.fsrPct),
-        "Estimated output: unavailable (combat log blocked by client)",session.quality.partial and "Quality: partial observations" or "Quality: observed", "", "Spell | Casts | Mana spent | Output | Output/mana"}
+        string.format("Duration: %s | Casts: %d",Time(session.duration),session.castCount),
+        "Actual mana gained: "..Resource(session,"manaGained","mana").." | Actual mana spent: "..Resource(session,"manaSpent","mana"),
+        "Gain/min: "..Metric(m.gainPerMin,"%.0f").." | Net/min: "..Metric(m.netPerMin,"%+.0f").." | FSR: "..Metric(m.fsrPct,"%.0f%%"),
+        "FSR seconds: "..Resource(session,"fsrSeconds","fsr"),
+        string.format("Known declared spell cost: %.0f | Unknown-cost casts: %d | Cost evidence: %s",session.knownSpellCostTotal,session.unknownCostCasts,session.capture.costs),
+        "Declared spell costs are not actual mana spent. Legacy cost subtotals are lower-bound evidence.",
+        "Estimated output: unavailable (combat log blocked by client)","", "Spell | Casts | Declared cost | Actual spent | Output"}
     for _,spell in ipairs(SortedSpells(session)) do lines[#lines+1]=string.format("%s | %d | %s | unavailable | unavailable",spell.label,spell.casts,Cost(spell)) end
     return table.concat(lines,"\n")
 end
 function NS.FormatMarkdown(session)
     session=NS.CaptureSession(session,CurrentTime());if not session then return "No session selected." end
     local m=NS.ComputeMetrics(session)
-    local lines={"# ForeverPulse session","",string.format("- **Target:** %s",session.target),string.format("- **Zone:** %s",session.zone),
-        string.format("- **Duration:** %s",Time(m.duration)),string.format("- **Mana gained / spent:** %.0f / %.0f",session.manaGained,session.manaSpent),
-        string.format("- **Inside five-second rule:** %.0f%%",m.fsrPct),"- **Output / wand uptime:** unavailable",session.quality.partial and "- **Quality:** partial observations" or "- **Quality:** observed","",
-        "| Spell | Casts | Mana spent | Output | Output/mana |","|---|---:|---:|---:|---:|"}
+    local lines={"# ForeverPulse session","",string.format("- **Duration / casts:** %s / %d",Time(session.duration),session.castCount),
+        "- **Actual mana gained:** "..Resource(session,"manaGained","mana"),"- **Actual mana spent:** "..Resource(session,"manaSpent","mana"),
+        "- **Gain / net per minute:** "..Metric(m.gainPerMin,"%.0f").." / "..Metric(m.netPerMin,"%+.0f"),
+        "- **FSR percent / seconds:** "..Metric(m.fsrPct,"%.0f%%").." / "..Resource(session,"fsrSeconds","fsr"),
+        string.format("- **Known declared spell cost:** %.0f (%s evidence; not actual mana)",session.knownSpellCostTotal,session.capture.costs),
+        string.format("- **Unknown-cost casts:** %d",session.unknownCostCasts),"", "| Spell | Casts | Declared cost | Actual spent | Output |","|---|---:|---:|---:|---:|"}
     for _,spell in ipairs(SortedSpells(session)) do lines[#lines+1]=string.format("| %s | %d | %s | unavailable | unavailable |",spell.label:gsub("|","\\|"),spell.casts,Cost(spell)) end
     return table.concat(lines,"\n")
 end
@@ -206,10 +265,17 @@ local function CSV(value)
     return '"'..value:gsub('"','""')..'"'
 end
 function NS.FormatCSV(session)
-    local lines={"target,zone,duration_seconds,spell,casts,mana_spent,output,output_per_mana"}
+    local lines={"target,zone,duration_seconds,spell,casts,declared_spell_cost,session_actual_mana_gained,session_actual_mana_spent,session_fsr_seconds,capture_mana,capture_fsr,unknown_cost_casts"}
     session=NS.CaptureSession(session,CurrentTime());if not session then return lines[1] end
-    for _,spell in ipairs(SortedSpells(session)) do lines[#lines+1]=table.concat({CSV(session.target),CSV(session.zone),string.format("%.1f",session.duration),
-        CSV(spell.label),tostring(spell.casts),spell.costKnown and string.format("%.0f",spell.actualSpent) or "", "",""},",") end
+    local function Amount(key,dimension)
+        if session.capture[dimension]~="complete" and session.capture[dimension]~="partial" then return "" end
+        return session[key]~=nil and string.format("%.0f",session[key]) or ""
+    end
+    local rows=SortedSpells(session)
+    if #rows==0 then rows={{label="",casts=0,costKnown=false}} end
+    for _,spell in ipairs(rows) do lines[#lines+1]=table.concat({CSV(session.target),CSV(session.zone),string.format("%.1f",session.duration),
+        CSV(spell.label),tostring(spell.casts),spell.costKnown and spell.declaredCostTotal~=nil and string.format("%.0f",spell.declaredCostTotal) or "",
+        Amount("manaGained","mana"),Amount("manaSpent","mana"),Amount("fsrSeconds","fsr"),session.capture.mana,session.capture.fsr,tostring(session.unknownCostCasts)},",") end
     return table.concat(lines,"\n")
 end
 
@@ -229,7 +295,7 @@ local function JSONEvent(e)
         fields[#fields+1]='"value":'..JSONNumber(e.value);fields[#fields+1]='"delta":'..JSONNumber(e.delta)
         if e.max then fields[#fields+1]='"max":'..JSONNumber(e.max) end
     elseif e.kind=="fsr" then fields[#fields+1]='"active":'..tostring(e.active)
-    else fields[#fields+1]='"reason":'..JSONString(e.reason) end
+    else fields[#fields+1]='"reason":'..JSONString(e.reason);fields[#fields+1]='"scope":'..JSONString(e.scope) end
     return "{"..table.concat(fields,",").."}"
 end
 function NS.ExportSessionJSON(session)
@@ -251,15 +317,20 @@ function NS.ExportSessionJSON(session)
         local lua=NS.SafeText(Field(client,"lua"),64)
         local sessions={}
         if copy then
+            local function ResourceNumber(key,dimension)
+                local status=copy.capture[dimension]
+                if status~="complete" and status~="partial" then return "null" end
+                return JSONNumber(copy[key])
+            end
             local events={};for _,event in ipairs(copy.events) do events[#events+1]=JSONEvent(event) end
-            sessions[1]='{"id":'..JSONString(copy.id)..',"duration":'..JSONNumber(copy.duration)..',"summary":{"manaGained":'..JSONNumber(copy.manaGained)..
-                ',"manaSpent":'..JSONNumber(copy.manaSpent)..',"fsrSeconds":'..JSONNumber(copy.fsrSeconds)..',"castCount":'..JSONNumber(copy.castCount)..
-                '},"events":['..table.concat(events,",")..'],"quality":{"partial":'..tostring(copy.quality.partial)..',"omittedEvents":'..JSONNumber(copy.quality.omittedEvents)..',"gaps":'..JSONNumber(copy.quality.gaps)..'}}'
+            sessions[1]='{"id":'..JSONString(copy.id)..',"duration":'..JSONNumber(copy.duration)..',"summary":{"manaGained":'..ResourceNumber("manaGained","mana")..
+                ',"manaSpent":'..ResourceNumber("manaSpent","mana")..',"fsrSeconds":'..ResourceNumber("fsrSeconds","fsr")..',"castCount":'..JSONNumber(copy.castCount)..',"knownSpellCostTotal":'..JSONNumber(copy.knownSpellCostTotal)..',"unknownCostCasts":'..JSONNumber(copy.unknownCostCasts)..
+                '},"events":['..table.concat(events,",")..'],"quality":{"partial":'..tostring(copy.quality.partial)..',"omittedEvents":'..JSONNumber(copy.quality.omittedEvents)..',"gaps":'..JSONNumber(copy.quality.gaps)..',"capture":{"casts":'..JSONString(copy.capture.casts)..',"costs":'..JSONString(copy.capture.costs)..',"mana":'..JSONString(copy.capture.mana)..',"fsr":'..JSONString(copy.capture.fsr)..'}}}'
         end
-        local text='{"format":"ForeverPulseCombatLog","schemaVersion":1,"addonVersion":'..JSONString(NS.Version)..
+        local text='{"format":"ForeverPulseCombatLog","schemaVersion":2,"addonVersion":'..JSONString(NS.Version)..
             ',"client":{"version":'..(version and JSONString(version) or "null")..',"build":'..(build and JSONString(build) or "null")..
             ',"interface":'..JSONNumber(interface)..',"lua":'..(lua and JSONString(lua) or "null")..'},"sessions":['..table.concat(sessions,",")..
-            '],"assumptions":["Readable local mana and cast observations only; no damage or DPS inference.","Spell cost and mana delta may describe the same spend; do not add both."]}'
+            '],"assumptions":["Readable local mana and cast observations only; no damage or DPS inference.","Declared spell costs are separate from actual observed resource subtotals; legacy evidence is unqualified."]}'
         if #text>2097152 then return nil,"too-large" end
         return text
     end)
