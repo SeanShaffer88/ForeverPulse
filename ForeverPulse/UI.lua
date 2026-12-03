@@ -11,7 +11,8 @@ local displayedSession
 
 local function ApplyFontScale(frame, scale)
     if not frame then return end
-    if frame.GetObjectType and frame:GetObjectType() == "EditBox" then
+    local isEditBox = frame.GetObjectType and frame:GetObjectType() == "EditBox"
+    if isEditBox then
         local path, height, flags = frame:GetFont()
         if path and height then
             baseFonts[frame] = baseFonts[frame] or { path = path, height = height, flags = flags }
@@ -19,7 +20,7 @@ local function ApplyFontScale(frame, scale)
             frame:SetFont(base.path, base.height * scale, base.flags)
         end
     end
-    if frame.GetRegions then
+    if not isEditBox and frame.GetRegions then
         for _, region in ipairs({ frame:GetRegions() }) do
             if region.GetObjectType and region:GetObjectType() == "FontString" then
                 local path, height, flags = region:GetFont()

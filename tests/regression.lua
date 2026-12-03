@@ -93,6 +93,7 @@ local function object(kind,parent,name)
         return methods[key] or (key:match('^%u') and noop or nil)
     end})
     objects[#objects+1]=o
+    if kind=='EditBox' then o.internalFont=object('FontString',o) end
     if parent then table.insert((kind=='FontString' or kind=='Texture') and parent.regions or parent.children,o) end
     return o
 end
@@ -127,8 +128,14 @@ function methods:CreateTexture() return object('Texture',self) end
 function methods:GetRegions() return table.unpack(self.regions) end
 function methods:GetChildren() return table.unpack(self.children) end
 function methods:GetFont() return 'audit-font',self.fontHeight,'' end
-function methods:SetFont(_,height) self.fontHeight=height end
-function methods:SetFontObject() self.fontHeight=12 end
+function methods:SetFont(_,height)
+    self.fontHeight=height
+    if self.kind=='EditBox' then self.internalFont.fontHeight=height end
+end
+function methods:SetFontObject()
+    self.fontHeight=12
+    if self.kind=='EditBox' then self.internalFont.fontHeight=12 end
+end
 function methods:SetTextColor()
     if self.failFont then error('injected EditBox text setup failure') end
 end
@@ -185,12 +192,13 @@ equal(built,false,'export construction failure propagates')
 equal(tostring(err):find('injected EditBox')~=nil,true,'construction reports original failure')
 equal(env.ForeverPulseExportFrame,nil,'failed construction never publishes global')
 equal(#env.UISpecialFrames,1,'failed construction never registers Escape frame')
-main.fontSlider:SetValue(10)
+main.fontSlider:SetValue(18)
 NS.ShowExportModal()
 local export=env.ForeverPulseExportFrame
 equal(export~=nil,true,'retry publishes complete export frame')
 equal(export.editBox.SetWordWrap,nil,'strict EditBox excludes unsupported SetWordWrap')
-equal(export.editBox.fontHeight,10,'font change before construction applies to export')
+equal(export.editBox.fontHeight,18,'first export at18 owner scales once')
+equal(export.editBox.internalFont.fontHeight,18,'first export at18 internal text scales once')
 equal(export.editBox:GetText(),'ForeverPulse: no session selected.','empty history export constructs')
 equal(#env.UISpecialFrames,2,'successful construction registers Escape once')
 export:Hide();NS.ShowExportModal()
@@ -231,6 +239,7 @@ end
 assert(brand,'expected main title region')
 local narrowTitleWidth=brand:GetWidth()
 main.fontSlider:SetValue(18);equal(export.editBox.fontHeight,18,'export body scales to font18')
+equal(export.editBox.internalFont.fontHeight,18,'existing export internal text scales once at18')
 equal(brand:GetWidth()>narrowTitleWidth,true,'title grows after font12 to18')
 equal(brand:GetWidth()>=brand:GetUnboundedStringWidth(),true,'title reserves full unbounded width')
 for _,button in ipairs(main.children) do
@@ -249,5 +258,14 @@ for _,grip in ipairs(main.children) do
         grip.scripts.OnMouseDown(grip,'LeftButton');equal(main.sizing,true,'left button begins resize')
         main:Hide();equal(main.sizing,false,'hide ends resize')
     end
+end
+-- A new UI module instance models a reload with a saved font before its first export.
+for _,savedFont in ipairs({18,10}) do
+    env.ForeverPulseDB.fontSize=savedFont
+    assert(loadfile(root..'/UI.lua','t',env))('ForeverPulse',NS)
+    NS.InitUI();NS.ShowExportModal()
+    local freshExport=env.ForeverPulseExportFrame
+    equal(freshExport.editBox.fontHeight,12*savedFont/12,'fresh saved-font'..savedFont..' owner scales once')
+    equal(freshExport.editBox.internalFont.fontHeight,12*savedFont/12,'fresh saved-font'..savedFont..' internal text scales once')
 end
 print(string.format('PASS %d assertions; Lua 5.3 semantic/frame mocks only, no live-client qualification.',checks))
